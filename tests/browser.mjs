@@ -43,6 +43,17 @@ await mkdir('.runtime/test', { recursive: true });
 try {
   await page.goto(url);
   await page.waitForSelector('article');
+  await one('思い出をめくる').click();
+  await snap('memories');
+  await one('あの日の自分').click();
+  await dialog.locator('blockquote').waitFor();
+  await snap('words');
+  await close();
+  await one('思い出をめくる').click();
+  await one('どこかの一日').click();
+  await one('今日').waitFor();
+  assert.ok((await page.locator('.cal-day.selected').getAttribute('aria-label')).slice(0, 10) < today);
+  await one('今日').click();
   await one('一日に名前をつける').click();
   if (!process.env.HIBI_TEST_AI) {
     await one('端末内AIに名前を聞く').click();

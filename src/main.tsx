@@ -44,6 +44,8 @@ import {
 } from './common';
 import { DayHeading, DayEditor } from './DayPage';
 import { BookmarkButton, Detail, Editor, Importer, Settings } from './Records';
+import { Memories } from './Memories';
+import { drawDay, recordedDates } from './remember';
 import { MemoryQuote } from './MemoryQuote';
 import { AskBar, AskDialog, type AskContext } from './Ask';
 import { Seasons, seasonOf } from './Seasons';
@@ -56,7 +58,7 @@ const nav = [
   ['all', Layers3, 'すべての記録'],
   ['saved', Bookmark, 'ブックマーク'],
 ] as const;
-type Modal = 'name' | 'note' | 'new' | 'import' | 'settings' | 'search' | 'quote' | null;
+type Modal = 'name' | 'note' | 'new' | 'import' | 'settings' | 'search' | 'memories' | 'quote' | null;
 
 function Calendar({
   selected,
@@ -132,6 +134,7 @@ function Calendar({
 
 function App() {
   const [state, setState] = useState<State | null>(null);
+  const drawn = useRef({ sample: new Set<string>(), personal: new Set<string>() });
   const [failure, setFailure] = useState('');
   const [page, setPage] = useState<Page>('day'),
     [selected, setSelected] = useState(day());
@@ -331,6 +334,13 @@ function App() {
   const draftDate = page === 'day' ? selected : today;
   const canAsk = !!visible.length && page !== 'archive';
   const chooseDay = (value: string) => go('day', value);
+  const candidates = modal === 'memories'
+    ? recordedDates(state, today).filter((date) => date < today && (page !== 'day' || date !== selected))
+    : [];
+  function openRandomDay() {
+    const date = drawDay(candidates, demo ? drawn.current.sample : drawn.current.personal);
+    if (date) chooseDay(date);
+  }
   const clearFilters = () => {
     setStatus(null);
     setSource('');
@@ -365,11 +375,11 @@ function App() {
               className="nav-item t-press"
               onClick={() => {
                 setMenu(false);
-                setModal('quote');
+                setModal('memories');
               }}
             >
               <History />
-              あの日の自分
+              思い出をめくる
             </button>
           </nav>
           <div className="rule" />
@@ -688,6 +698,13 @@ function App() {
           projects={projects}
           close={() => setModal(null)}
           create={create}
+        />
+      )}
+      {modal === 'memories' && (
+        <Memories
+          close={() => setModal(null)}
+          quote={() => setModal('quote')}
+          random={candidates.length ? openRandomDay : undefined}
         />
       )}
       {modal === 'quote' && <MemoryQuote demo={demo} view={openRecord} close={() => setModal(null)} />}

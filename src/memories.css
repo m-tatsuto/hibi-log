@@ -1,0 +1,32 @@
+.dialog-body.memories {
+  padding: 10px;
+}
+.memories button {
+  width: 100%;
+  gap: 18px;
+  padding: 19px 15px;
+  text-align: left;
+  color: #394737;
+  font-family: 'Hiragino Mincho ProN', 'Yu Mincho', serif;
+  font-size: 18px;
+  font-weight: 600;
+}
+.memories button + button {
+  border-top: var(--rule);
+}
+.memories button:not(:disabled):hover {
+  background: var(--paper);
+}
+.memories span {
+  flex: 1;
+}
+.memories small {
+  display: block;
+  font: 400 12px/1.6 -apple-system, 'Hiragino Sans', sans-serif;
+  color: var(--sub);
+  margin-top: 4px;
+}
+.memories svg {
+  width: 19px;
+  color: #798069;
+}
