@@ -1,7 +1,9 @@
 import { useState, type FormEvent } from 'react';
+import { Story } from './Story';
 import {
   Archive,
   ArchiveRestore,
+  ArrowLeft,
   Bookmark,
   ChevronRight,
   CircleHelp,
@@ -313,19 +315,34 @@ export function Detail({
   close: () => void;
   change: Change;
   projects: string[];
-  ask: (id: string) => void;
+  ask: (entry: Entry) => void;
   notice: Notice;
 }) {
-  const original = useState(initial)[0];
-  const [item, setItem] = useState(original);
-  const [generating, setGenerating] = useState(false);
-  const [suggestion, suggest] = useState<Pick<Draft, 'title' | 'summary' | 'next'> | null>(null);
-  const [aiError, setAiError] = useState('');
+  const [item, setItem] = useState(initial);
+  const [trail, setTrail] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false);
+  async function turn(id: string, previous: string[]) {
+    setBusy(true);
+    try {
+      const next = await api<Entry>('story', { id, demo: item.demo, open: true });
+      setItem(next);
+      setTrail(previous);
+    } catch (e) {
+      notice((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
   const update: Change = async (entry, patch) => {
-    const next = await change(entry, patch);
-    setItem(next);
-    return next;
+    setBusy(true);
+    try {
+      const next = await change(entry, patch);
+      setItem(next);
+      return next;
+    } finally {
+      setBusy(false);
+    }
   };
   if (editing)
     return (
@@ -352,8 +369,16 @@ export function Detail({
     }
   }
   return (
-    <Dialog label="記録の詳細" close={close} kind="detail">
-      <div className="dialog-body">
+    <Dialog key={item.id} label="記録の詳細" close={close} kind="detail">
+      <div className="dialog-body" inert={busy}>
+        {trail.length > 0 && (
+          <button
+            className="text-btn"
+            onClick={() => turn(trail[trail.length - 1], trail.slice(0, -1))}
+          >
+            <ArrowLeft size={15} /> 前の記録に戻る
+          </button>
+        )}
         <div className="detail-meta">
           {dateLabel(item.date, true)}（{weekday[asDate(item.date).getDay()]}） {item.time}
           <Badge status={item.status} />
@@ -378,6 +403,13 @@ export function Detail({
             <p>{item.next}</p>
           </div>
         )}
+        {item.sourceId && !item.archived && (
+          <Story
+            key={item.revision}
+            item={item}
+            open={(id) => turn(id, [...trail, item.id])}
+          />
+        )}
         {item.details && (
           <div className="note">
             <h4>詳細</h4>
@@ -394,7 +426,7 @@ export function Detail({
         )}
         {!item.details && !item.logs && <p className="hint">編集から詳しい経緯やログを追加できます。</p>}
       </div>
-      <div className="dialog-foot">
+      <div className="dialog-foot" inert={busy}>
         <button
           className="icon"
           aria-label={item.archived ? '記録を戻す' : 'アーカイブ'}
@@ -420,7 +452,7 @@ export function Detail({
               <Copy size={15} />
               AI用にコピー
             </button>
-            <button className="btn dark t-press" onClick={() => ask(item.id)}>
+            <button className="btn dark t-press" onClick={() => ask(item)}>
               <Sparkles size={16} />
               AIに聞く
             </button>

@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import { homedir } from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { examples } from './sample.mjs';
+import { laterRecords } from './story.mjs';
 
 export const defaultPath = join(
   homedir(),
@@ -148,7 +149,10 @@ export function openStore(path = process.env.HIBI_DB || defaultPath) {
       if (current.revision !== data?.revision)
         throw new InputError('別の画面で更新されています。再読み込みしてから編集してください。', 409);
       const revised = clean({ ...current, ...data, sourceId: current.sourceId });
-      db.prepare('UPDATE journal SET revision=revision+1, entry=? WHERE id=?').run(JSON.stringify(revised), id);
+      db.prepare('UPDATE journal SET revision=revision+1, entry=? WHERE id=?').run(
+        JSON.stringify(revised),
+        id,
+      );
       return get(id);
     });
   }
@@ -182,11 +186,27 @@ export function openStore(path = process.env.HIBI_DB || defaultPath) {
         throw new InputError('別の画面で更新されています。再読み込みしてから編集してください。', 409);
       // Preserve the revision even when cleared, so an old tab cannot restore an erased name.
       const text = note?.trim() ?? current?.note ?? '';
-      db.prepare(`INSERT INTO days (demo,date,title,note,revision) VALUES(?,?,?,?,1)
-        ON CONFLICT(demo,date) DO UPDATE SET title=excluded.title, note=excluded.note, revision=revision+1`)
-        .run(scope, date, title.trim(), text);
+      db.prepare(
+        `INSERT INTO days (demo,date,title,note,revision) VALUES(?,?,?,?,1)
+        ON CONFLICT(demo,date) DO UPDATE SET title=excluded.title, note=excluded.note, revision=revision+1`,
+      ).run(scope, date, title.trim(), text);
       return { title: title.trim(), note: text, revision: revision + 1 };
     });
   }
-  return { get, list, days, saveDay, isDemo, useDemo, create, imported, continued, pastLogs, update, close: () => db.close() };
+  const later = (item) => laterRecords(db, item);
+  return {
+    get,
+    list,
+    days,
+    saveDay,
+    isDemo,
+    useDemo,
+    create,
+    imported,
+    continued,
+    pastLogs,
+    update,
+    later,
+    close: () => db.close(),
+  };
 }

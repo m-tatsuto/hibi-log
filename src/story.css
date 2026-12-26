@@ -1,0 +1,40 @@
+.story {
+  margin-top: 24px;
+  border-top: var(--rule);
+  padding-top: 18px;
+}
+.story h4 {
+  color: #81543c;
+}
+.story small,
+.story time {
+  font-size: 12px;
+  color: var(--sub);
+  font-weight: 400;
+}
+.story small {
+  margin-left: 6px;
+}
+.story button {
+  margin: 6px -8px 0;
+  padding: 8px;
+  width: calc(100% + 16px);
+  text-align: left;
+  color: var(--ink);
+  font-size: 14px;
+}
+.story button:hover {
+  background: var(--paper);
+}
+.story button > span:first-child {
+  margin-right: auto;
+  min-width: 0;
+}
+.story time {
+  display: block;
+  padding: 0;
+  margin-bottom: 2px;
+}
+.story summary {
+  padding-block: 8px;
+}
