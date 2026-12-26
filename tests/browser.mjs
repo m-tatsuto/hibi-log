@@ -1,3 +1,4 @@
+import { readBook } from './book-browser.mjs';
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
@@ -167,6 +168,7 @@ try {
       .then((t) => t.slice(0, 10)),
     today,
   );
+  await readBook({ page, one, store, snap });
   assert.deepEqual(errors, []);
   console.log('Browser workflow OK (temporary database and synthetic logs)');
 } finally {

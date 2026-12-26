@@ -44,6 +44,7 @@ import {
 } from './common';
 import { DayHeading, DayEditor } from './DayPage';
 import { BookmarkButton, Detail, Editor, Importer, Settings } from './Records';
+import { Yearbook } from './Yearbook';
 import { Memories } from './Memories';
 import { drawDay, recordedDates } from './remember';
 import { MemoryQuote } from './MemoryQuote';
@@ -58,7 +59,7 @@ const nav = [
   ['all', Layers3, 'すべての記録'],
   ['saved', Bookmark, 'ブックマーク'],
 ] as const;
-type Modal = 'name' | 'note' | 'new' | 'import' | 'settings' | 'search' | 'memories' | 'quote' | null;
+type Modal = 'name' | 'note' | 'new' | 'import' | 'settings' | 'search' | 'memories' | 'book' | 'quote' | null;
 
 function Calendar({
   selected,
@@ -334,9 +335,8 @@ function App() {
   const draftDate = page === 'day' ? selected : today;
   const canAsk = !!visible.length && page !== 'archive';
   const chooseDay = (value: string) => go('day', value);
-  const candidates = modal === 'memories'
-    ? recordedDates(state, today).filter((date) => date < today && (page !== 'day' || date !== selected))
-    : [];
+  const dates = modal === 'memories' || modal === 'book' ? recordedDates(state, today) : [];
+  const candidates = dates.filter((date) => date < today && (page !== 'day' || date !== selected));
   function openRandomDay() {
     const date = drawDay(candidates, demo ? drawn.current.sample : drawn.current.personal);
     if (date) chooseDay(date);
@@ -704,7 +704,17 @@ function App() {
         <Memories
           close={() => setModal(null)}
           quote={() => setModal('quote')}
+          book={dates.length ? () => setModal('book') : undefined}
           random={candidates.length ? openRandomDay : undefined}
+        />
+      )}
+      {modal === 'book' && (
+        <Yearbook
+          dates={dates}
+          state={state}
+          initialYear={selected.slice(0, 4)}
+          close={() => setModal(null)}
+          open={chooseDay}
         />
       )}
       {modal === 'quote' && <MemoryQuote demo={demo} view={openRecord} close={() => setModal(null)} />}
