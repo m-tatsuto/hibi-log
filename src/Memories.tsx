@@ -1,14 +1,16 @@
-import { ChevronRight, Feather, Shuffle } from 'lucide-react';
+import { BookHeart, ChevronRight, Feather, Shuffle } from 'lucide-react';
 import { Dialog } from './common';
 import './memories.css';
 
 export function Memories({
   close,
   quote,
+  book,
   random,
 }: {
   close: () => void;
   quote: () => void;
+  book?: () => void;
   random?: () => void;
 }) {
   return (
@@ -27,6 +29,16 @@ export function Memories({
             どこかの一日
             <small>
               {random ? '日付を選ばず、ふと開いた一日へ。' : 'ほかの日の記録ができたら、ここから開けます。'}
+            </small>
+          </span>
+          <ChevronRight />
+        </button>
+        <button onClick={book} disabled={!book} aria-label="一年を一冊に">
+          <BookHeart />
+          <span>
+            一年を一冊に
+            <small>
+              {book ? '春、夏、秋、冬。季節のページをめくる。' : '最初の一日を残すと、年の本が開きます。'}
             </small>
           </span>
           <ChevronRight />

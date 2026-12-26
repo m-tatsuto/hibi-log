@@ -70,7 +70,7 @@ SOFTWARE.
 
 ## Transitions.dev
 
-The button interaction and focus ring styles in `src/motion.css` come from the free Transitions.dev recipes.
+The button interaction and focus ring styles in `src/motion.css` and page transitions in `src/yearbook.css` come from the free Transitions.dev recipes.
 
 Transitions.dev License
 Copyright (c) 2026 Jakub Antalik / Transitions.dev
