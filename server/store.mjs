@@ -117,6 +117,17 @@ export function openStore(path = process.env.HIBI_DB || defaultPath) {
       return ids;
     });
   }
+  function pastLogs(demo, today) {
+    return db
+      .prepare(
+        `SELECT id, json_extract(entry,'$.date') AS date, json_extract(entry,'$.source') AS source,
+          json_extract(entry,'$.sourceId') AS sourceId, substr(json_extract(entry,'$.logs'), 1, 240) AS logs
+          FROM journal WHERE demo=? AND json_extract(entry,'$.date')<?
+          AND NOT json_extract(entry,'$.archived') AND json_extract(entry,'$.logs')!=''
+          ORDER BY rowid DESC`,
+      )
+      .iterate(Number(demo), today);
+  }
   function imported(id) {
     return !!db.prepare("SELECT id FROM journal WHERE json_extract(entry,'$.sourceId') = ?").get(id);
   }
@@ -177,5 +188,5 @@ export function openStore(path = process.env.HIBI_DB || defaultPath) {
       return { title: title.trim(), note: text, revision: revision + 1 };
     });
   }
-  return { get, list, days, saveDay, isDemo, useDemo, create, imported, continued, update, close: () => db.close() };
+  return { get, list, days, saveDay, isDemo, useDemo, create, imported, continued, pastLogs, update, close: () => db.close() };
 }

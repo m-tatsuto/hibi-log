@@ -1,0 +1,35 @@
+dialog.memory-quote {
+  width: min(534px, calc(100vw - 28px));
+}
+.memory-quote .dialog-body {
+  padding: clamp(28px, 6vw, 44px) clamp(22px, 6vw, 44px);
+  background: linear-gradient(164deg, #fffef9, #f7f5ec);
+  text-align: center;
+}
+.memory-quote .quote-origin {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 14px;
+  color: var(--sub);
+  font-size: 12px;
+}
+.memory-quote blockquote {
+  margin: 20px auto 4px;
+  max-width: 22em;
+  font:
+    500 clamp(18px, 4vw, 21px) / 2 'Hiragino Mincho ProN',
+    'Yu Mincho',
+    serif;
+  color: #394737;
+  letter-spacing: 0.035em;
+  line-break: strict;
+  text-wrap: balance;
+  white-space: pre-wrap;
+}
+.memory-quote time {
+  padding: 0;
+  font: inherit;
+  color: inherit;
+}

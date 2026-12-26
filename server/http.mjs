@@ -4,6 +4,7 @@ import { InputError, openStore, checkDate } from './store.mjs';
 import { suggestTitle } from './day-title.mjs';
 import { retrieve, asMarkdown } from './recall.mjs';
 import { askModel, modelStatus, summarize } from './model.mjs';
+import { memoryQuote } from './quote.mjs';
 import { readSessions } from './sessions.mjs';
 
 async function body(req) {
@@ -44,6 +45,8 @@ export async function start(
         store.useDemo(data.demo);
         return { demo: data.demo };
       }
+      case '/quote':
+        return memoryQuote(store, data);
       case '/search':
         return store
           .list(

@@ -10,6 +10,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Download,
+  History,
   Layers3,
   Menu,
   PanelLeft,
@@ -43,6 +44,7 @@ import {
 } from './common';
 import { DayHeading, DayEditor } from './DayPage';
 import { BookmarkButton, Detail, Editor, Importer, Settings } from './Records';
+import { MemoryQuote } from './MemoryQuote';
 import { AskBar, AskDialog, type AskContext } from './Ask';
 import { Landscape } from './Landscape';
 import './motion.css';
@@ -54,7 +56,7 @@ const nav = [
   ['all', Layers3, 'すべての記録'],
   ['saved', Bookmark, 'ブックマーク'],
 ] as const;
-type Modal = 'name' | 'note' | 'new' | 'import' | 'settings' | 'search' | null;
+type Modal = 'name' | 'note' | 'new' | 'import' | 'settings' | 'search' | 'quote' | null;
 
 function Calendar({
   selected,
@@ -359,6 +361,16 @@ function App() {
                 {name}
               </button>
             ))}
+            <button
+              className="nav-item t-press"
+              onClick={() => {
+                setMenu(false);
+                setModal('quote');
+              }}
+            >
+              <History />
+              あの日の自分
+            </button>
           </nav>
           <div className="rule" />
           <Calendar selected={selected} choose={chooseDay} records={available} pages={state.days} />
@@ -678,6 +690,7 @@ function App() {
           create={create}
         />
       )}
+      {modal === 'quote' && <MemoryQuote demo={demo} view={openRecord} close={() => setModal(null)} />}
       {modal === 'search' && (
         <Dialog label="記録を検索" close={() => setModal(null)} kind="small">
           <form

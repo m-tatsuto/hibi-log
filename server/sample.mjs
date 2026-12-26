@@ -154,6 +154,9 @@ export function examples(now = new Date()) {
       'ナビゲーションを修正',
       'スマホ表示でのリンクの重なりを解消。',
       'done',
+      '',
+      '',
+      '[15:02] 自分\n片手で持ったときにも、親指で迷わず押せるようにしたい。\n\n[15:24] Claude Code\nリンクの間隔を広げ、重なりを解消しました。',
     ],
   ];
   return rows.map(
