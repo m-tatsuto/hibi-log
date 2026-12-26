@@ -1,0 +1,153 @@
+import { DatabaseSync } from 'node:sqlite';
+import { mkdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { homedir } from 'node:os';
+import { randomUUID } from 'node:crypto';
+import { examples } from './sample.mjs';
+
+export const defaultPath = join(
+  homedir(),
+  process.platform === 'darwin' ? 'Library/Application Support' : '.local/share',
+  'HibiLog',
+  'journal.sqlite',
+);
+export class InputError extends Error {
+  constructor(message, code = 400) {
+    super(message);
+    this.code = code;
+  }
+}
+export function checkDate(date) {
+  const timestamp = Date.parse(date);
+  if (
+    !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+    !Number.isFinite(timestamp) ||
+    new Date(timestamp).toISOString().slice(0, 10) !== date
+  ) {
+    throw new InputError('日付を確認してください。');
+  }
+  return date;
+}
+const limits = {
+  title: 180,
+  summary: 650,
+  details: 30000,
+  next: 1500,
+  logs: 150000,
+  project: 80,
+  source: 50,
+  sourceId: 256,
+  date: 10,
+  time: 5,
+  status: 12,
+};
+function clean(input) {
+  if (!input || typeof input !== 'object') throw new InputError('記録を指定してください。');
+  const entry = {};
+  for (const [field, size] of Object.entries(limits)) {
+    const value = input[field] ?? '';
+    if (typeof value !== 'string' || value.length > size || value.includes('\0'))
+      throw new InputError(`${field} の入力を確認してください（上限${size}文字）。`);
+    entry[field] = value.trim();
+  }
+  checkDate(entry.date);
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(entry.time)) throw new InputError('時刻を確認してください。');
+  if (!entry.title) throw new InputError('作業名を入力してください。');
+  if (!['doing', 'waiting', 'done'].includes(entry.status)) throw new InputError('状態を選択してください。');
+  entry.source ||= '手入力';
+  entry.project ||= '未分類';
+  entry.bookmarked = !!input.bookmarked;
+  entry.archived = !!input.archived;
+  return entry;
+}
+export function openStore(path = process.env.HIBI_DB || defaultPath) {
+  if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+  const db = new DatabaseSync(path);
+  db.exec(`PRAGMA busy_timeout=3000;
+    CREATE TABLE IF NOT EXISTS journal (
+      id TEXT PRIMARY KEY, demo INTEGER NOT NULL, revision INTEGER NOT NULL DEFAULT 1, entry TEXT NOT NULL
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS origin ON journal(json_extract(entry,'$.sourceId')) WHERE json_extract(entry,'$.sourceId') != '';
+    CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value INTEGER NOT NULL);`);
+  const transaction = (action) => {
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const result = action();
+      db.exec('COMMIT');
+      return result;
+    } catch (err) {
+      db.exec('ROLLBACK');
+      throw err;
+    }
+  };
+  function useDemo(value) {
+    db.prepare("INSERT OR REPLACE INTO settings VALUES('demo',?)").run(Number(value));
+  }
+  function isDemo() {
+    return !!db.prepare("SELECT value FROM settings WHERE name='demo'").get()?.value;
+  }
+  function insert(entry, demo = false) {
+    const id = randomUUID();
+    db.prepare('INSERT INTO journal (id,demo,entry) VALUES(?,?,?)').run(
+      id,
+      Number(demo),
+      JSON.stringify(clean(entry)),
+    );
+    return id;
+  }
+  transaction(() => {
+    if (db.prepare("SELECT name FROM settings WHERE name='demo'").get()) return;
+    examples().forEach((entry) => insert(entry, true));
+    useDemo(true);
+  });
+  function create(entries) {
+    if (!Array.isArray(entries) || entries.length < 1 || entries.length > 60)
+      throw new InputError('1〜60件を選んでください。');
+    return transaction(() => {
+      const ids = [];
+      for (const entry of entries) {
+        if (entry?.sourceId && imported(entry.sourceId)) continue;
+        ids.push(insert({ ...entry, archived: false }));
+      }
+      if (ids.length) useDemo(false);
+      return ids;
+    });
+  }
+  function imported(id) {
+    return !!db.prepare("SELECT id FROM journal WHERE json_extract(entry,'$.sourceId') = ?").get(id);
+  }
+  function continued(id) {
+    const prefix = id.slice(0, id.lastIndexOf(':') + 1);
+    return !!db
+      .prepare("SELECT id FROM journal WHERE instr(json_extract(entry,'$.sourceId'),?)=1 LIMIT 1")
+      .get(prefix);
+  }
+  function get(id) {
+    const row = db.prepare('SELECT entry, revision, demo FROM journal WHERE id=?').get(id);
+    if (!row) throw new InputError('記録が見つかりません。', 404);
+    return { ...JSON.parse(row.entry), id, revision: row.revision, demo: !!row.demo };
+  }
+  function update(id, data) {
+    return transaction(() => {
+      const current = get(id);
+      if (current.revision !== data?.revision)
+        throw new InputError('別の画面で更新されています。再読み込みしてから編集してください。', 409);
+      const revised = clean({ ...current, ...data, sourceId: current.sourceId });
+      db.prepare('UPDATE journal SET revision=revision+1, entry=? WHERE id=?').run(JSON.stringify(revised), id);
+      return get(id);
+    });
+  }
+  function list(demo = isDemo(), full = false, keyword = '') {
+    const fields = full ? 'entry' : "json_remove(entry,'$.logs','$.details','$.sourceId') AS entry";
+    const where = keyword
+      ? "AND instr(lower(json_extract(entry,'$.title')||char(10)||json_extract(entry,'$.summary')||char(10)||json_extract(entry,'$.project')||char(10)||json_extract(entry,'$.details')||char(10)||json_extract(entry,'$.logs')||char(10)||json_extract(entry,'$.next')||char(10)||json_extract(entry,'$.source')),lower(?))>0"
+      : '';
+    const rows = db
+      .prepare(
+        `SELECT id,revision,${fields} FROM journal WHERE demo=? ${where} ORDER BY json_extract(entry,'$.date') DESC, json_extract(entry,'$.time') DESC, rowid DESC`,
+      )
+      .all(Number(demo), ...(keyword ? [keyword] : []));
+    return rows.map(({ id, revision, entry }) => ({ id, revision, demo, ...JSON.parse(entry) }));
+  }
+  return { get, list, isDemo, useDemo, create, imported, continued, update, close: () => db.close() };
+}

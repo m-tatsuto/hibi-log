@@ -1,0 +1,172 @@
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { InputError, openStore, checkDate } from './store.mjs';
+import { retrieve, asMarkdown } from './recall.mjs';
+import { askModel, modelStatus, summarize } from './model.mjs';
+import { readSessions } from './sessions.mjs';
+
+async function body(req) {
+  const chunks = [];
+  let length = 0;
+  for await (const chunk of req) {
+    length += chunk.length;
+    if (length > 4 * 1024 * 1024) throw new InputError('送信サイズが上限を超えています。', 413);
+    chunks.push(chunk);
+  }
+  try {
+    const data = JSON.parse(Buffer.concat(chunks).toString());
+    if (data && typeof data === 'object') return data;
+  } catch {}
+  throw new InputError('リクエストを確認してください。');
+}
+const assets = new Map([
+  ['/', 'text/html; charset=utf-8'],
+  ['/mark.svg', 'image/svg+xml'],
+  ['/app.js', 'text/javascript; charset=utf-8'],
+  ['/app.css', 'text/css; charset=utf-8'],
+]);
+
+export async function start(
+  port = 4317,
+  { store = openStore(), sessions = readSessions, generate = askModel } = {},
+) {
+  let reading = false,
+    thinking = false;
+  async function api(route, data) {
+    switch (route) {
+      case '/state': {
+        const demo = store.isDemo();
+        return { demo, entries: store.list(demo) };
+      }
+      case '/mode': {
+        if (typeof data.demo !== 'boolean') throw new InputError('表示を指定してください。');
+        store.useDemo(data.demo);
+        return { demo: data.demo };
+      }
+      case '/search':
+        return store
+          .list(
+            store.isDemo(),
+            false,
+            String(data.query || '')
+              .trim()
+              .slice(0, 200),
+          )
+          .map((r) => r.id);
+      case '/entry':
+        return store.get(data.id);
+      case '/create':
+        return store.create(data.entries);
+      case '/update':
+        return store.update(data.id, data.changes);
+      case '/preview': {
+        if (reading) throw new InputError('履歴の読み込み中です。', 409);
+        const day = checkDate(data.date);
+        reading = true;
+        try {
+          const items = await sessions(day, {
+            codexRoot: data.codex ? undefined : null,
+            claudeRoot: data.claude ? undefined : null,
+          });
+          return items
+            .filter((r) => !store.imported(r.sourceId))
+            .map((r) => ({ ...r, continued: store.continued(r.sourceId) }));
+        } finally {
+          reading = false;
+        }
+      }
+      case '/model':
+        return modelStatus();
+      case '/summarize': {
+        if (thinking) throw new InputError('AIが処理中です。少し待ってからお試しください。', 409);
+        thinking = true;
+        try {
+          return await summarize(data);
+        } catch (error) {
+          throw new InputError(error.message);
+        } finally {
+          thinking = false;
+        }
+      }
+      case '/export':
+      case '/ask': {
+        const { ids } = data;
+        if (!Array.isArray(ids) || ids.length === 0) throw new InputError('対象になる記録がありません。');
+        const demo = store.isDemo();
+        const selected = new Set(ids);
+        const question = String(data.question || '')
+          .trim()
+          .slice(0, 500);
+        const records = [...selected].map((id) => store.get(id)).filter((r) => r.demo === demo && !r.archived);
+        records.sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
+        if (!records.length) throw new InputError('記録が見つかりません。画面を更新してください。');
+        if (route === '/export') {
+          const map = new Map(records.map((r) => [r.id, r]));
+          return asMarkdown([...selected].map((id) => map.get(id)).filter(Boolean), question);
+        }
+        if (!question) throw new InputError('質問を入力してください。');
+        if (thinking) throw new InputError('前の質問に回答しています。少し待ってからお試しください。', 409);
+        const evidence = retrieve(question, records);
+        thinking = true;
+        try {
+          const { answer, used } = await generate(question, evidence);
+          return { answer, evidence: evidence.filter((r) => used.includes(r.index)) };
+        } catch (error) {
+          return { answer: '', reason: error.message, evidence };
+        } finally {
+          thinking = false;
+        }
+      }
+      default:
+        throw new InputError('ページが見つかりません。', 404);
+    }
+  }
+  const server = createServer(async (req, res) => {
+    const host = req.headers.host;
+    const localPort = server.address().port;
+    const json = (payload) => res.end(JSON.stringify(payload));
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Hibi-Log', '1');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader(
+      'Content-Security-Policy',
+      "default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+    );
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    try {
+      if (
+        !['127.0.0.1:' + localPort, 'localhost:' + localPort].includes(host) ||
+        (req.headers.origin && req.headers.origin !== 'http://' + host)
+      )
+        throw new InputError('接続元を確認してください。', 403);
+      if (req.method === 'GET' && assets.has(req.url)) {
+        const name = req.url === '/' ? '/index.html' : req.url;
+        const content = await readFile(new URL('../dist' + name, import.meta.url));
+        res.setHeader('Content-Type', assets.get(req.url));
+        res.end(content);
+        return;
+      }
+      if (
+        req.method !== 'POST' ||
+        !req.url.startsWith('/api/') ||
+        req.headers['content-type'] !== 'application/json' ||
+        req.headers['x-hibi'] !== '1'
+      ) {
+        throw new InputError('リクエストを確認してください。', 403);
+      }
+      json(await api(req.url.slice(4), await body(req)));
+    } catch (error) {
+      res.statusCode = error instanceof InputError ? error.code : 500;
+      json({
+        error:
+          error instanceof InputError
+            ? error.message
+            : '処理に失敗しました。アプリの状態と入力内容を確認してください。',
+      });
+      if (!(error instanceof InputError)) console.error(error.code || error.name);
+    }
+  });
+  server.on('close', () => store.close());
+  await new Promise((resolve, reject) => server.once('error', reject).listen(port, '127.0.0.1', resolve));
+  return server;
+}

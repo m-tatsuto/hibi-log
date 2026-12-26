@@ -1,0 +1,22 @@
+node_modules/
+.runtime/
+dist/
+*.sqlite*
+.DS_Store
+
+# Local journal data and exports
+*.db
+*.db-*
+*.jsonl
+*.log
+日々ログ-*.md
+/exports/
+/PROGRESS.md
+
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+.npmrc
