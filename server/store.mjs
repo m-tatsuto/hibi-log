@@ -86,6 +86,10 @@ export function openStore(path = process.env.HIBI_DB || defaultPath) {
       demo INTEGER NOT NULL, slot TEXT NOT NULL, revision INTEGER NOT NULL, place TEXT,
       PRIMARY KEY(demo, slot)
     );
+    CREATE TABLE IF NOT EXISTS illustrations (
+      demo INTEGER NOT NULL, slot TEXT NOT NULL, id TEXT UNIQUE NOT NULL, content TEXT NOT NULL,
+      PRIMARY KEY(demo,slot)
+    );
     CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value INTEGER NOT NULL);`);
   const transaction = (action) => {
     db.exec('BEGIN IMMEDIATE');
@@ -156,9 +160,14 @@ export function openStore(path = process.env.HIBI_DB || defaultPath) {
     if (!row) throw new InputError('記録が見つかりません。', 404);
     return { ...JSON.parse(row.entry), id, revision: row.revision, demo: !!row.demo };
   }
+  function visibleEntry(id) {
+    const entry = get(id);
+    if (entry.demo !== isDemo()) throw new InputError('記録が見つかりません。画面を更新してください。', 404);
+    return entry;
+  }
   function update(id, data) {
     return transaction(() => {
-      const current = get(id);
+      const current = visibleEntry(id);
       if (current.revision !== data?.revision)
         throw new InputError('別の画面で更新されています。再読み込みしてから編集してください。', 409);
       const revised = clean({ ...current, ...data, sourceId: current.sourceId });
@@ -207,12 +216,35 @@ export function openStore(path = process.env.HIBI_DB || defaultPath) {
     });
   }
   function landscapes(demo = isDemo()) {
-    const rows = db.prepare('SELECT slot, revision, place FROM landscapes WHERE demo=?').all(Number(demo));
+    const rows = db
+      .prepare(
+        `SELECT slot,revision,place,illustrations.id AS picture FROM landscapes
+      LEFT JOIN illustrations USING(demo,slot) WHERE landscapes.demo=?`,
+      )
+      .all(Number(demo));
     return Object.fromEntries(
-      rows.map(({ slot, revision, place }) => [slot, { revision, place: JSON.parse(place) }]),
+      rows.map(({ slot, revision, place, picture }) => [
+        slot,
+        { revision, place: JSON.parse(place), picture },
+      ]),
     );
   }
-  function saveLandscape({ demo, slot, revision, place }) {
+  function picture(id) {
+    if (typeof id !== 'string') throw new InputError('絵を指定してください。');
+    const row = db
+      .prepare('SELECT content FROM illustrations WHERE demo=? AND id=?')
+      .get(Number(isDemo()), id);
+    if (!row) throw new InputError('絵が見つかりません。', 404);
+    return JSON.parse(row.content);
+  }
+  function illustrator() {
+    return db.prepare('SELECT value FROM settings WHERE name=?').get('art:' + Number(isDemo()))?.value || '';
+  }
+  function linkIllustrator(demo, id) {
+    if (demo !== isDemo()) throw new InputError('表示が切り替わりました。', 409);
+    db.prepare('INSERT OR REPLACE INTO settings(name,value) VALUES(?,?)').run('art:' + Number(demo), id);
+  }
+  function saveLandscape({ demo, slot, revision, place, pictureId }, artwork) {
     if (typeof slot !== 'string' || place === undefined) throw new InputError('場所を指定してください。');
     if (slot !== 'home') checkDate(slot);
     const value = placeValue(place);
@@ -227,17 +259,40 @@ export function openStore(path = process.env.HIBI_DB || defaultPath) {
         `INSERT INTO landscapes(demo,slot,revision,place) VALUES(?,?,1,?)
         ON CONFLICT(demo,slot) DO UPDATE SET revision=revision+1, place=excluded.place`,
       ).run(Number(demo), slot, JSON.stringify(value));
-      return { revision: revision + 1, place: value };
+      let picture = null;
+      if (artwork && value && slot !== 'home') {
+        picture = randomUUID();
+        db.prepare('INSERT OR REPLACE INTO illustrations(demo,slot,id,content) VALUES(?,?,?,?)').run(
+          Number(demo),
+          slot,
+          picture,
+          JSON.stringify(artwork),
+        );
+      } else if (pictureId && value) {
+        const existing = db
+          .prepare('SELECT id FROM illustrations WHERE demo=? AND slot=?')
+          .get(Number(demo), slot);
+        if (existing?.id !== pictureId)
+          throw new InputError('絵が変わりました。画面を更新してください。', 409);
+        picture = pictureId;
+      } else {
+        db.prepare('DELETE FROM illustrations WHERE demo=? AND slot=?').run(Number(demo), slot);
+      }
+      return { revision: revision + 1, place: value, picture };
     });
   }
   const later = (item) => laterRecords(db, item);
   return {
     get,
+    visibleEntry,
     list,
     days,
     saveDay,
     landscapes,
     saveLandscape,
+    picture,
+    illustrator,
+    linkIllustrator,
     isDemo,
     useDemo,
     create,

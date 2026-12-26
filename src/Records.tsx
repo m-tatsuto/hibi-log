@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { AgentChoice } from './Illustrator';
 import { Artwork, MemoPlace } from './Place';
 import { placeLabel } from '../server/place.mjs';
 import { MapPin } from 'lucide-react';
@@ -634,6 +635,7 @@ export function Importer({
 }
 
 export function Settings({
+  linked,
   home,
   close,
   state,
@@ -644,6 +646,7 @@ export function Settings({
   close: () => void;
   state: State;
   home: () => void;
+  linked: (artist: string) => void;
   toggle: () => void;
   archive: () => void;
   notice: Notice;
@@ -672,6 +675,7 @@ export function Settings({
           </small>
           <ChevronRight size={17} />
         </button>
+        <AgentChoice state={state} linked={linked} />
         <button className="setting-row" onClick={archive}>
           <Archive size={17} />
           アーカイブ

@@ -1,3 +1,6 @@
+import { randomUUID } from 'node:crypto';
+import { agents, illustrate, subjectFor } from './illustrators.mjs';
+import { cleanPlace } from './place.mjs';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { InputError, openStore, checkDate } from './store.mjs';
@@ -35,6 +38,8 @@ export async function start(
 ) {
   let reading = false,
     thinking = false;
+  const previews = new Map();
+  const expiry = 15 * 60_000;
   async function api(route, data) {
     switch (route) {
       case '/state': {
@@ -44,10 +49,68 @@ export async function start(
           entries: store.list(demo),
           days: store.days(demo),
           landscapes: store.landscapes(demo),
+          artists: agents,
+          artist: store.illustrator(),
         };
       }
-      case '/landscape':
-        return store.saveLandscape(data);
+      case '/artist': {
+        if (data.id !== '' && !agents.some((a) => a.available && a.id === data.id))
+          throw new InputError('エージェントを選んでください。');
+        store.linkIllustrator(data.demo, data.id);
+        return { artist: store.illustrator() };
+      }
+      case '/picture':
+        return store.picture(data.id);
+      case '/illustrate': {
+        const { demo, date, hint, artist } = data;
+        if (demo !== store.isDemo() || !artist || artist !== store.illustrator())
+          throw new InputError('表示と連携先を確認してください。', 409);
+        if (
+          typeof date !== 'string' ||
+          typeof hint !== 'string' ||
+          hint.length > 140 ||
+          data.confirm !== true
+        )
+          throw new InputError('絵の資料を確認してください。');
+        checkDate(date);
+        let place;
+        try {
+          place = cleanPlace(data.place);
+        } catch {}
+        if (!place) throw new InputError('場所を選んでください。');
+        if (thinking) throw new InputError('AIが処理中です。', 409);
+        thinking = true;
+        try {
+          const art = await illustrate(artist, subjectFor(place, date, hint), data.full === true);
+          if (demo !== store.isDemo() || artist !== store.illustrator())
+            throw new InputError('表示または連携先が変わりました。', 409);
+          const token = randomUUID();
+          if (previews.size >= 4) previews.delete(previews.keys().next().value);
+          previews.set(token, { demo, date, place, art, until: Date.now() + expiry });
+          const timer = setTimeout(() => previews.delete(token), expiry);
+          timer.unref();
+          return { token, art };
+        } catch (error) {
+          if (error instanceof InputError) throw error;
+          throw new InputError(error.message);
+        } finally {
+          thinking = false;
+        }
+      }
+      case '/landscape': {
+        if (!data.token) return store.saveLandscape(data);
+        const pending = previews.get(data.token);
+        if (
+          !pending ||
+          pending.demo !== data.demo ||
+          pending.date !== data.slot ||
+          pending.until < Date.now()
+        )
+          throw new InputError('候補の期限が切れました。もう一度絵を作ってください。', 409);
+        const saved = store.saveLandscape({ ...data, place: pending.place }, pending.art);
+        previews.delete(data.token);
+        return saved;
+      }
       case '/mode': {
         if (typeof data.demo !== 'boolean') throw new InputError('表示を指定してください。');
         store.useDemo(data.demo);
@@ -66,7 +129,7 @@ export async function start(
           )
           .map((r) => r.id);
       case '/entry':
-        return store.get(data.id);
+        return store.visibleEntry(data.id);
       case '/create':
         return store.create(data.entries);
       case '/update':

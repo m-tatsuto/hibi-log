@@ -15,6 +15,7 @@ import {
   type Place,
 } from '../server/place.mjs';
 import { paintPlace } from './placeArt';
+import { RequestArt, overlay, type Drawing, type Preview } from './Illustrator';
 import './place.css';
 
 export function placeOn(state: State, date: string) {
@@ -40,11 +41,15 @@ export function Artwork({
   place,
   date,
   className,
+  picture,
+  preview,
   fallback,
 }: {
   place?: Place | null;
   date: string;
   className: string;
+  picture?: string | null;
+  preview?: Drawing;
   fallback?: Season;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -62,7 +67,18 @@ export function Artwork({
     const ctx = target.getContext('2d')!;
     ctx.clearRect(0, 0, target.width, target.height);
     ctx.drawImage(image, 0, 0, target.width, target.height);
-  }, [key]);
+    if (!picture && !preview) return;
+    let active = true;
+    const art = preview ? Promise.resolve(preview) : api<Drawing>('picture', { id: picture });
+    art
+      .then((data) => overlay(ctx, data, () => active))
+      .catch(() => {
+        if (active) target.setAttribute('aria-label', '挿絵を読み込めなかったため、普段の絵を表示しています');
+      });
+    return () => {
+      active = false;
+    };
+  }, [key, picture, preview]);
   if (!place) return <Seasons className={className} season={fallback || seasonOf(date)} />;
   return (
     <canvas
@@ -80,7 +96,7 @@ export function PlaceHero({ state, date, edit }: { state: State; date: string; e
   const place = placeOn(state, date);
   return (
     <button className="landscape place-hero" aria-label="この日の風景" onClick={edit}>
-      <Artwork className="place-plate" place={place} date={date} />
+      <Artwork className="place-plate" picture={state.landscapes[date]?.picture} place={place} date={date} />
       <span>
         <MapPin size={13} />
         <span>{place ? placeLabel(place) : '場所を選ぶ'}</span>
@@ -228,6 +244,32 @@ export function PlaceDialog({
   const [place, setPlace] = useState<Place | null>(original?.place ?? (home ? null : placeOn(state, date)));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [drawing, setDrawing] = useState(false);
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const [picture, setPicture] = useState(original?.picture);
+  const top = useRef<HTMLDivElement>(null);
+  const locked = busy || drawing;
+  async function draw(hint: string, full: boolean) {
+    setDrawing(true);
+    setError('');
+    try {
+      const result = await api<Preview>('illustrate', {
+        demo: state.demo,
+        artist: state.artist,
+        date,
+        place,
+        hint,
+        full,
+        confirm: true,
+      });
+      setPreview(result);
+      top.current?.scrollTo(0, 0);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setDrawing(false);
+    }
+  }
   async function save(value: Place | null) {
     setBusy(true);
     setError('');
@@ -236,6 +278,8 @@ export function PlaceDialog({
         slot,
         demo: state.demo,
         place: value,
+        pictureId: value ? picture : null,
+        token: value ? preview?.token : undefined,
         revision: original?.revision ?? 0,
       });
       saved(slot, updated);
@@ -250,23 +294,71 @@ export function PlaceDialog({
       kind="place-dialog"
       close={() => !busy && close()}
     >
-      <div className="dialog-body stack">
+      <div ref={top} className="dialog-body stack">
         <div className="place-preview">
-          <Artwork date={date} place={place} className="place-plate" />
+          <Artwork
+            date={date}
+            place={place}
+            picture={picture}
+            preview={preview?.art}
+            className="place-plate"
+          />
           <div>
             <span>{place ? captions(place, date) : 'いつもの湖'}</span>
-            {place && (
+            {preview || picture ? (
               <button
                 className="text-btn"
-                onClick={() => setPlace({ ...place, variant: (place.variant + 1) % 10000 })}
+                disabled={locked}
+                onClick={() => (preview ? setPreview(null) : setPicture(null))}
               >
-                <Shuffle size={14} />
-                別の構図
+                {preview ? '候補を取り消す' : '標準の絵に戻す'}
               </button>
+            ) : (
+              place && (
+                <button
+                  className="text-btn"
+                  disabled={locked}
+                  onClick={() => setPlace({ ...place, variant: (place.variant + 1) % 10000 })}
+                >
+                  <Shuffle size={14} />
+                  別の構図
+                </button>
+              )
             )}
           </div>
         </div>
-        <PlaceFields place={place} onChange={setPlace} />
+        {place && (picture || preview) ? (
+          <div className="art-caption">
+            <strong>{placeLabel(place)}</strong>
+            <p role="status" className="hint">
+              {preview
+                ? 'まだ保存していません。15分以内に「この日に残す」で保存できます。'
+                : '場所や構図は、標準の絵に戻すと変更できます。'}
+            </p>
+          </div>
+        ) : (
+          <div inert={locked}>
+            <PlaceFields place={place} onChange={setPlace} />
+          </div>
+        )}
+        {!home && place && (
+          <RequestArt
+            state={state}
+            date={date}
+            place={place}
+            caption={captions(place, date)}
+            busy={locked}
+            draw={draw}
+          />
+        )}
+        {drawing && (
+          <p role="status" className="hint">
+            閉じても依頼は続きます。候補を見るにはこのままお待ちください。
+          </p>
+        )}
+        {original?.picture && (!picture || preview) && (
+          <p className="hint">保存すると、この日の挿絵は入れ替わります。</p>
+        )}
         <p className="hint">
           {state.demo && 'サンプルに保存します。'}
           {home
@@ -281,15 +373,15 @@ export function PlaceDialog({
       </div>
       <div className="dialog-foot">
         {original?.place && (
-          <button className="text-btn" disabled={busy} onClick={() => save(null)}>
-            指定を外す
+          <button className="text-btn" disabled={locked} onClick={() => save(null)}>
+            {original?.picture ? '絵と場所を外す' : '指定を外す'}
           </button>
         )}
         <span className="push" />
         <button className="btn" disabled={busy} onClick={close}>
-          キャンセル
+          {drawing ? '閉じる' : 'キャンセル'}
         </button>
-        <button className="btn dark t-press" disabled={busy || !place} onClick={() => save(place)}>
+        <button className="btn dark t-press" disabled={locked || !place} onClick={() => save(place)}>
           {home ? '普段の風景にする' : 'この日に残す'}
         </button>
       </div>

@@ -128,3 +128,47 @@ dialog.place-dialog {
   color: var(--sub);
   font-weight: 400;
 }
+
+.artist-choice,
+.artist-request > div {
+  display: grid;
+  gap: 10px;
+}
+.artist-choice > div {
+  display: flex;
+  gap: 8px;
+}
+.artist-choice select {
+  flex: 1;
+  min-width: 0;
+}
+.artist-request {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  line-height: 1.65;
+  color: #586551;
+  font-size: 13px;
+}
+.artist-request > :not(summary) {
+  margin-top: 10px;
+}
+.artist-request .btn {
+  justify-self: start;
+}
+.art-caption {
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.art-caption strong {
+  font-size: 14px;
+  font-weight: 500;
+}
+@media (max-width: 420px) {
+  .place-preview > div {
+    flex-wrap: wrap;
+    gap: 3px 9px;
+  }
+  .place-dialog .dialog-foot .btn {
+    padding-inline: 6px;
+  }
+}

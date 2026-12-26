@@ -38,6 +38,7 @@ export function MemoryQuote({
     };
   }, [demo, previous]);
 
+  const memoPlace = quote && state.entries.find((r) => r.id === quote.id)?.place;
   return (
     <Dialog label="あの日の自分" close={close} kind="memory-quote">
       <div className="dialog-body" aria-live="polite" aria-busy={busy}>
@@ -48,7 +49,8 @@ export function MemoryQuote({
             <Artwork
               className="quote-plate"
               date={quote.date}
-              place={state.entries.find((r) => r.id === quote.id)?.place ?? placeOn(state, quote.date)}
+              picture={memoPlace ? null : state.landscapes[quote.date]?.picture}
+              place={memoPlace ?? placeOn(state, quote.date)}
             />
             <div className="quote-origin">
               {demo && <span>サンプル</span>}

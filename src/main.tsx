@@ -777,6 +777,7 @@ function App() {
       )}
       {modal === 'settings' && (
         <Settings
+          linked={(artist) => setState((s) => (s ? { ...s, artist } : s))}
           home={() => setModal('home')}
           state={state}
           notice={notice}
