@@ -1,4 +1,4 @@
-import { countries, regions, profile } from './atlas.mjs';
+import { countries, regions, profile, terrainFor } from './atlas.mjs';
 export { countries, regions };
 export const scenes = {
   coast: '海岸',
@@ -63,28 +63,75 @@ export function placeLabel(place) {
   return [countryMap.get(country), area, locality].filter(Boolean).join('・');
 }
 
+// Month lists for automatic mode only. A manually selected rainy season keeps
+// the exact months shown on its control, even if the local default differs.
+const wetMonths = {
+  'JP-47': [5, 6, 8, 9],
+  'US-HI': [11, 12, 1, 2, 3, 4],
+  'AU-NT': [10, 11, 12, 1, 2, 3, 4],
+  'IN-TN': [10, 11, 12],
+  'IN-PY': [10, 11, 12],
+  IN: [6, 7, 8, 9],
+  KE: [3, 4, 5, 10, 11, 12],
+  SO: [4, 5, 6, 10, 11, 12],
+  TW: [5, 6, 7, 8, 9],
+  'CN-TW': [5, 6, 7, 8, 9],
+};
+
+// Near the equator foliage may remain green all year. The calendar used in the
+// yearbook still follows the hemisphere, independent of the greenery.
+const southernEvergreen = new Set(
+  `BI CD CG EC GA IO RW TK BR-AM BR-PA CO-AMA GQ-AN ID-BB ID-JA ID-KB ID-KS ID-KT ID-PA ID-PB ID-PD
+   ID-PP ID-SS PE-AMA PE-LOR PE-MDD PE-SAM PE-UCA UG-101 UG-105 UG-110 UG-118 UG-122 UG-124 UG-402
+   UG-404 UG-408 UG-411 UG-412 UG-414 UG-417 UG-425`.split(/\s+/),
+);
+const northernExceptions = new Set(
+  'CD-BU CD-EQ CD-HU CD-IT CD-MO CD-NU CD-SU CG-7 CG-13 EC-C EC-E EC-I GA-1 GA-6 GA-9'.split(' '),
+);
+
+// A few location-specific drawings need a more precise label than the
+// category name that appears in the override menu.
+export function motifName({ country, region, scene }) {
+  if (scene === 'desert' && country === 'JP' && region === '31') return '海辺の砂丘';
+  if (scene === 'savanna' && ['MN', 'KZ'].includes(country)) return 'ステップ草原';
+  return scenes[scene];
+}
+
 export function sceneFor(place, date) {
-  const defaults = profile(place.country, place.region);
+  const { country, region, locality, variant } = place;
+  const defaults = profile(country, region);
   const climate = place.climate === 'auto' ? defaults.climate : place.climate;
   const scene = place.scene === 'auto' ? defaults.scene : place.scene;
   const month = Number(date.slice(5, 7));
-  const rainy = month >= 5 && month <= 10;
-  const shift = climate === 'south' || climate === 'monsoon-south' ? 6 : 0;
-  const season = ['winter', 'spring', 'summer', 'autumn'][Math.floor(((month + shift) % 12) / 3)];
-  const phase =
-    climate === 'equatorial'
-      ? 'wet'
-      : climate.startsWith('monsoon-')
-        ? rainy === (climate === 'monsoon-north')
-          ? 'wet'
-          : 'dry'
-        : season;
-  const key = [place.country, place.region, place.locality, month, place.variant].join('|');
+  const code = country + '-' + region;
+  const south =
+    climate === 'south' ||
+    climate === 'monsoon-south' ||
+    (climate === 'equatorial' &&
+      (southernEvergreen.has(code) || (southernEvergreen.has(country) && !northernExceptions.has(code))));
+  const season = ['winter', 'spring', 'summer', 'autumn'][Math.floor(((month + (south ? 6 : 0)) % 12) / 3)];
+  const metadata = terrainFor(country, region, scene, season, month);
+  let phase = season;
+  if (climate === 'equatorial') phase = 'wet';
+  if (climate.startsWith('monsoon-')) {
+    const months = place.climate === 'auto' ? (wetMonths[code] ?? wetMonths[country]) : undefined;
+    const rainy = months ? months.includes(month) : (month >= 5 && month <= 10) !== south;
+    phase = rainy ? 'wet' : 'dry';
+  }
+
+  // Landforms, buildings and framing stay put when the reader changes months.
+  const key = [country, region, locality, variant].join('|');
   let seed = 2166136261;
   for (let i = 0; i < key.length; i++) seed = Math.imul(seed ^ key.charCodeAt(i), 16777619);
   return {
-    country: place.country,
-    region: place.region,
+    country,
+    region,
+    month,
+    layout: variant % 4,
+    biome: metadata.biome,
+    relief: metadata.relief,
+    snow: metadata.snow && !['wet', 'dry'].includes(phase),
+    rain: phase === 'wet' && climate !== 'equatorial',
     scene,
     phase,
     season,

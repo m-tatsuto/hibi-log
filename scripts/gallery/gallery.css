@@ -1,0 +1,242 @@
+:root {
+  font:
+    15px/1.7 system-ui,
+    sans-serif;
+  color: #3b403b;
+  background: #faf8f3;
+  --line: #dcded2;
+  --green: #305c4e;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0 auto;
+  padding: 42px 5vw;
+  max-width: 1550px;
+}
+h1 {
+  line-height: 1.5;
+  font:
+    500 clamp(31px, 4vw, 42px) 'YuMincho',
+    'Hiragino Mincho ProN',
+    serif;
+  letter-spacing: 0.1em;
+  margin: 12px 0 8px;
+}
+.eyebrow {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font-size: 14px;
+  letter-spacing: 0.12em;
+}
+.eyebrow span {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  aspect-ratio: 1;
+  border-radius: 6px;
+  background: #9a553c;
+  color: #fff4d8;
+  font: 16px serif;
+}
+p {
+  margin: 0;
+  color: #6a7066;
+  font-size: 14px;
+}
+button,
+select {
+  color: inherit;
+  font: inherit;
+  border: 1px solid var(--line);
+  background: transparent;
+  border-radius: 8px;
+  padding: 6px 13px;
+  cursor: pointer;
+}
+button:hover:not(:disabled) {
+  color: var(--green);
+  background: #e8ede3;
+}
+button[disabled] {
+  opacity: 0.35;
+  cursor: default;
+}
+button:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 3px;
+}
+nav {
+  display: flex;
+  align-items: center;
+  gap: clamp(14px, 4vw, 34px);
+  border-bottom: 1px solid var(--line);
+  margin: 28px 0 19px;
+}
+nav button {
+  font-weight: 500;
+  padding: 10px 2px;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+}
+nav button[aria-pressed='true'] {
+  color: var(--green);
+  border-color: var(--green);
+}
+.controls,
+.index,
+#pager:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 14px;
+}
+.controls label {
+  color: #737865;
+  max-width: 100%;
+}
+select {
+  margin-left: 5px;
+  color: #283a32;
+  max-width: min(57vw, 270px);
+  text-overflow: ellipsis;
+  padding: 8px 12px;
+}
+#compare {
+  margin-left: auto;
+}
+#compare[aria-pressed='true'] {
+  background: #fbede0;
+  border-color: #c58858;
+  color: #8c562e;
+}
+.index {
+  justify-content: space-between;
+  margin: 18px 0;
+  color: #697167;
+  min-height: 38px;
+}
+#pager button {
+  padding: 3px 14px;
+  background: #fffefa;
+}
+#number {
+  font-variant-numeric: tabular-nums;
+}
+#plates {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 25px 14px;
+}
+#plates button {
+  padding: 0 2px 10px;
+  display: block;
+  min-width: 0;
+  border: 0;
+  cursor: zoom-in;
+  text-align: center;
+  font:
+    500 17px 'YuMincho',
+    'Hiragino Mincho ProN',
+    serif;
+  letter-spacing: 0.075em;
+}
+canvas {
+  display: block;
+  aspect-ratio: 5/2;
+  width: 100%;
+  height: auto;
+}
+small {
+  display: block;
+  color: #75786f;
+  font:
+    12px system-ui,
+    sans-serif;
+  letter-spacing: 0.08em;
+  margin-top: 3px;
+}
+footer {
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+  margin-top: 45px;
+  color: #73766c;
+  font-size: 12px;
+}
+dialog {
+  width: min(94vw, 1030px);
+  border: 0;
+  border-radius: 16px;
+  background: #fffdf8;
+  color: #293e36;
+  text-align: center;
+}
+dialog::backdrop {
+  background: #19271e82;
+}
+figure {
+  margin: 0 10px 18px;
+}
+form {
+  text-align: right;
+}
+form button {
+  padding: 2px 13px;
+  font-size: 20px;
+}
+@media (max-width: 950px) {
+  #plates {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+@media (max-width: 580px) {
+  body {
+    padding: 22px 15px;
+  }
+  p {
+    font-size: 12px;
+  }
+  nav {
+    gap: 0;
+    justify-content: space-between;
+    font-size: 14px;
+    margin-top: 18px;
+  }
+  select,
+  .controls button {
+    padding: 7px;
+  }
+  .controls {
+    gap: 7px;
+    font-size: 13px;
+  }
+  #plates {
+    grid-template-columns: 1fr;
+    gap: 19px;
+  }
+  .index {
+    font-size: 12px;
+    margin: 12px 0;
+  }
+  #pager:not([hidden]) {
+    gap: 6px;
+    font-size: 12px;
+  }
+  #pager button {
+    padding: 4px 10px;
+  }
+  #compare {
+    margin-left: 0;
+  }
+  dialog {
+    padding: 8px;
+  }
+  figure {
+    margin: 0 0 10px;
+  }
+}

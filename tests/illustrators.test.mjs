@@ -101,3 +101,21 @@ test(
     );
   },
 );
+
+test('art guidance follows local terrain without exposing locality, dates, or a seed', async () => {
+  const { subjectFor, drawingAdvice } = await import('../server/illustrators.mjs?validation');
+  const { cleanPlace, sceneFor, scenes } = await import('../server/place.mjs');
+  const date = '2026-12-08';
+  for (const scene of Object.keys(scenes)) {
+    const place = cleanPlace({ country: 'JP', region: '31', scene, locality: '非公開の呼び名' });
+    const spec = sceneFor(place, date);
+    const guide = drawingAdvice(spec);
+    const subject = subjectFor(place, date);
+    if (scene === 'desert') assert.equal(subject.scene, '海辺の砂丘');
+    assert.match(guide, /水平線/);
+    assert.doesNotMatch(
+      guide + JSON.stringify(subject),
+      new RegExp('非公開|undefined|' + date + '|' + spec.seed),
+    );
+  }
+});

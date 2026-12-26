@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { agents, illustrate, subjectFor } from './illustrators.mjs';
-import { cleanPlace } from './place.mjs';
+import { agents, illustrate, subjectFor, drawingAdvice } from './illustrators.mjs';
+import { cleanPlace, sceneFor } from './place.mjs';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { InputError, openStore, checkDate } from './store.mjs';
@@ -81,7 +81,12 @@ export async function start(
         if (thinking) throw new InputError('AIが処理中です。', 409);
         thinking = true;
         try {
-          const art = await illustrate(artist, subjectFor(place, date, hint), data.full === true);
+          const art = await illustrate(
+            artist,
+            subjectFor(place, date, hint),
+            data.full === true,
+            drawingAdvice(sceneFor(place, date)),
+          );
           if (demo !== store.isDemo() || artist !== store.illustrator())
             throw new InputError('表示または連携先が変わりました。', 409);
           const token = randomUUID();

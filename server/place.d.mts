@@ -14,6 +14,8 @@ export type Scene =
   | 'lake';
 export type Climate = 'north' | 'south' | 'monsoon-north' | 'monsoon-south' | 'equatorial';
 export type Phase = Season | 'wet' | 'dry';
+export type Biome = 'tropical' | 'mild' | 'temperate' | 'boreal' | 'arid' | 'polar';
+export type Relief = 'flat' | 'hills' | 'alpine';
 export type Light = 'morning' | 'day' | 'sunset' | 'night';
 export type Place = {
   country: string;
@@ -32,6 +34,7 @@ export const phases: Record<Phase, string>;
 export const lights: Record<Light, string>;
 export function placeLabel(place: Place): string;
 export function cleanPlace(place: Partial<Place>): Place;
+export function motifName(view: { country: string; region: string; scene: Scene }): string;
 export function sceneFor(
   place: Place,
   date: string,
@@ -44,4 +47,10 @@ export function sceneFor(
   climate: Climate;
   light: Light;
   seed: number;
+  month: number;
+  layout: number;
+  biome: Biome;
+  relief: Relief;
+  snow: boolean;
+  rain: boolean;
 };

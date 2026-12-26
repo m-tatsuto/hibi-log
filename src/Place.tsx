@@ -7,6 +7,7 @@ import {
   countries,
   regions,
   scenes,
+  motifName,
   climates,
   lights,
   phases,
@@ -31,8 +32,9 @@ export function seasonAt(state: State, date: string) {
   return place ? sceneFor(place, date).season : seasonOf(date);
 }
 const captions = (place: Place, date: string) => {
-  const { climate, phase, scene, light } = sceneFor(place, date);
-  return [climate === 'equatorial' ? '常緑' : phases[phase], scenes[scene], lights[light]].join(' ・ ');
+  const spec = sceneFor(place, date);
+  const { climate, phase, light } = spec;
+  return [climate === 'equatorial' ? '常緑' : phases[phase], motifName(spec), lights[light]].join(' ・ ');
 };
 
 // Limit large offscreen canvases when the reader browses many months or regions.
