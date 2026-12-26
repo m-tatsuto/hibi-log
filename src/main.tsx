@@ -46,7 +46,7 @@ import { DayHeading, DayEditor } from './DayPage';
 import { BookmarkButton, Detail, Editor, Importer, Settings } from './Records';
 import { MemoryQuote } from './MemoryQuote';
 import { AskBar, AskDialog, type AskContext } from './Ask';
-import { Landscape } from './Landscape';
+import { Seasons, seasonOf } from './Seasons';
 import './motion.css';
 import './styles.css';
 
@@ -498,7 +498,7 @@ function App() {
                 ))}
               </div>
             </div>
-            <Landscape />
+            <Seasons className="landscape" season={seasonOf(page === 'day' ? selected : today)} />
           </section>
           {page === 'day' && selected <= today && (
             <DayHeading page={state.days[selected]} today={selected === today} edit={setModal} />

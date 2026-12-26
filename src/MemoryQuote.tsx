@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { api, dateLabel, Dialog, Source } from './common';
+import { Seasons, seasonOf } from './Seasons';
 import './quote.css';
 
 type Quote = { id: string; date: string; time: string; source: string; text: string; more: boolean };
@@ -43,6 +44,7 @@ export function MemoryQuote({
           <p className="error">{error}</p>
         ) : quote ? (
           <>
+            <Seasons className="quote-plate" season={seasonOf(quote.date)} />
             <div className="quote-origin">
               {demo && <span>サンプル</span>}
               <time dateTime={quote.date + 'T' + quote.time}>
