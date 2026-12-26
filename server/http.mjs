@@ -39,8 +39,15 @@ export async function start(
     switch (route) {
       case '/state': {
         const demo = store.isDemo();
-        return { demo, entries: store.list(demo), days: store.days(demo) };
+        return {
+          demo,
+          entries: store.list(demo),
+          days: store.days(demo),
+          landscapes: store.landscapes(demo),
+        };
       }
+      case '/landscape':
+        return store.saveLandscape(data);
       case '/mode': {
         if (typeof data.demo !== 'boolean') throw new InputError('表示を指定してください。');
         store.useDemo(data.demo);
@@ -91,7 +98,8 @@ export async function start(
         return store.saveDay(data);
       case '/afterword':
       case '/day-title': {
-        if (data.demo !== store.isDemo()) throw new InputError('表示が切り替わりました。画面を更新してください。', 409);
+        if (data.demo !== store.isDemo())
+          throw new InputError('表示が切り替わりました。画面を更新してください。', 409);
         if (thinking) throw new InputError('AIが処理中です。少し待ってからお試しください。', 409);
         thinking = true;
         try {
@@ -120,7 +128,8 @@ export async function start(
         }
       }
       case '/export-all': {
-        if (data.demo !== store.isDemo()) throw new InputError('表示が切り替わりました。画面を更新してください。', 409);
+        if (data.demo !== store.isDemo())
+          throw new InputError('表示が切り替わりました。画面を更新してください。', 409);
         const records = store.list(data.demo, true).filter((r) => !r.archived);
         return asMarkdown(records, '', store.days(data.demo));
       }
@@ -133,7 +142,9 @@ export async function start(
         const question = String(data.question || '')
           .trim()
           .slice(0, 500);
-        const records = [...selected].map((id) => store.get(id)).filter((r) => r.demo === demo && !r.archived);
+        const records = [...selected]
+          .map((id) => store.get(id))
+          .filter((r) => r.demo === demo && !r.archived);
         records.sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
         if (!records.length) throw new InputError('記録が見つかりません。画面を更新してください。');
         if (route === '/export') {

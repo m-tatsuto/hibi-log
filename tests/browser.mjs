@@ -90,7 +90,7 @@ try {
   await dialog.getByLabel('プロジェクト').fill('請求画面');
   await dialog.getByLabel('どこまで進んだか').fill('印刷できることを確認した。');
   await one('完了', dialog).click();
-  await dialog.locator('summary').click();
+  await dialog.getByText('詳細・ログを残す', { exact: true }).click();
   await dialog
     .getByPlaceholder('背景、判断の理由、確認したこと、関連リンクなど')
     .fill('見出しの折り返しを直した。');

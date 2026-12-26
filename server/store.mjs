@@ -1,3 +1,4 @@
+import { cleanPlace } from './place.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -29,6 +30,13 @@ export function checkDate(date) {
   }
   return date;
 }
+function placeValue(input) {
+  try {
+    return cleanPlace(input);
+  } catch {
+    throw new InputError('場所と風景の設定を確認してください。');
+  }
+}
 const limits = {
   title: 180,
   summary: 650,
@@ -57,6 +65,7 @@ function clean(input) {
   if (!['doing', 'waiting', 'done'].includes(entry.status)) throw new InputError('状態を選択してください。');
   entry.source ||= '手入力';
   entry.project ||= '未分類';
+  if (input.place != null) entry.place = placeValue(input.place);
   entry.bookmarked = !!input.bookmarked;
   entry.archived = !!input.archived;
   return entry;
@@ -72,6 +81,10 @@ export function openStore(path = process.env.HIBI_DB || defaultPath) {
     CREATE TABLE IF NOT EXISTS days (
       demo INTEGER NOT NULL, date TEXT NOT NULL, title TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '',
       revision INTEGER NOT NULL, PRIMARY KEY(demo,date)
+    );
+    CREATE TABLE IF NOT EXISTS landscapes (
+      demo INTEGER NOT NULL, slot TEXT NOT NULL, revision INTEGER NOT NULL, place TEXT,
+      PRIMARY KEY(demo, slot)
     );
     CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value INTEGER NOT NULL);`);
   const transaction = (action) => {
@@ -193,12 +206,38 @@ export function openStore(path = process.env.HIBI_DB || defaultPath) {
       return { title: title.trim(), note: text, revision: revision + 1 };
     });
   }
+  function landscapes(demo = isDemo()) {
+    const rows = db.prepare('SELECT slot, revision, place FROM landscapes WHERE demo=?').all(Number(demo));
+    return Object.fromEntries(
+      rows.map(({ slot, revision, place }) => [slot, { revision, place: JSON.parse(place) }]),
+    );
+  }
+  function saveLandscape({ demo, slot, revision, place }) {
+    if (typeof slot !== 'string' || place === undefined) throw new InputError('場所を指定してください。');
+    if (slot !== 'home') checkDate(slot);
+    const value = placeValue(place);
+    return transaction(() => {
+      if (demo !== isDemo()) throw new InputError('表示が切り替わりました。画面を更新してください。', 409);
+      const current = db
+        .prepare('SELECT revision FROM landscapes WHERE demo=? AND slot=?')
+        .get(Number(demo), slot);
+      if ((current?.revision ?? 0) !== revision)
+        throw new InputError('場所が別の画面で変わりました。再読み込みしてください。', 409);
+      db.prepare(
+        `INSERT INTO landscapes(demo,slot,revision,place) VALUES(?,?,1,?)
+        ON CONFLICT(demo,slot) DO UPDATE SET revision=revision+1, place=excluded.place`,
+      ).run(Number(demo), slot, JSON.stringify(value));
+      return { revision: revision + 1, place: value };
+    });
+  }
   const later = (item) => laterRecords(db, item);
   return {
     get,
     list,
     days,
     saveDay,
+    landscapes,
+    saveLandscape,
     isDemo,
     useDemo,
     create,

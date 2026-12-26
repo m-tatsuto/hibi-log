@@ -1,4 +1,7 @@
 import { useState, type FormEvent } from 'react';
+import { Artwork, MemoPlace } from './Place';
+import { placeLabel } from '../server/place.mjs';
+import { MapPin } from 'lucide-react';
 import { Story } from './Story';
 import {
   Archive,
@@ -247,6 +250,7 @@ export function Editor({
               placeholder="再開するときの最初の一歩"
             />
           </label>
+          <MemoPlace place={item.place} date={item.date} set={(place) => set({ place })} />
           <details open={!!(original.details || original.logs || importing)} className="extra">
             <summary>詳細・ログを残す</summary>
             <label>
@@ -372,12 +376,16 @@ export function Detail({
     <Dialog key={item.id} label="記録の詳細" close={close} kind="detail">
       <div className="dialog-body" inert={busy}>
         {trail.length > 0 && (
-          <button
-            className="text-btn"
-            onClick={() => turn(trail[trail.length - 1], trail.slice(0, -1))}
-          >
+          <button className="text-btn" onClick={() => turn(trail[trail.length - 1], trail.slice(0, -1))}>
             <ArrowLeft size={15} /> 前の記録に戻る
           </button>
+        )}
+        {item.place && (
+          <div className="place-record">
+            <Artwork className="memo-art" date={item.date} place={item.place} />
+            <MapPin size={13} />
+            {placeLabel(item.place)}
+          </div>
         )}
         <div className="detail-meta">
           {dateLabel(item.date, true)}（{weekday[asDate(item.date).getDay()]}） {item.time}
@@ -404,11 +412,7 @@ export function Detail({
           </div>
         )}
         {item.sourceId && !item.archived && (
-          <Story
-            key={item.revision}
-            item={item}
-            open={(id) => turn(id, [...trail, item.id])}
-          />
+          <Story key={item.revision} item={item} open={(id) => turn(id, [...trail, item.id])} />
         )}
         {item.details && (
           <div className="note">
@@ -630,6 +634,7 @@ export function Importer({
 }
 
 export function Settings({
+  home,
   close,
   state,
   toggle,
@@ -638,6 +643,7 @@ export function Settings({
 }: {
   close: () => void;
   state: State;
+  home: () => void;
   toggle: () => void;
   archive: () => void;
   notice: Notice;
@@ -656,6 +662,15 @@ export function Settings({
         <button className="setting-row" onClick={toggle}>
           サンプルを表示
           <span role="switch" aria-checked={state.demo} className="switch" />
+        </button>
+        <button className="setting-row" onClick={home} aria-label="住んでいる場所">
+          <MapPin size={17} />
+          <span>住んでいる場所</span>
+          <span className="push" />
+          <small className="place-summary">
+            {state.landscapes.home?.place ? placeLabel(state.landscapes.home.place) : '未設定'}
+          </small>
+          <ChevronRight size={17} />
         </button>
         <button className="setting-row" onClick={archive}>
           <Archive size={17} />
@@ -702,7 +717,9 @@ export function Settings({
           <Download size={17} />
           {state.demo ? 'サンプル' : '自分の記録'}をすべて書き出す（{ids.length}件）
         </button>
-        <p className="hint">書き出しには一日の名前、ひとこと、作業の詳細とログを含みます。アーカイブは含まれません。</p>
+        <p className="hint">
+          書き出しには一日の名前、ひとこと、作業の詳細とログを含みます。アーカイブは含まれません。
+        </p>
       </div>
     </Dialog>
   );
