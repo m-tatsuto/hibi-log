@@ -49,7 +49,7 @@ import { Memories } from './Memories';
 import { drawDay, recordedDates } from './remember';
 import { MemoryQuote } from './MemoryQuote';
 import { AskBar, AskDialog, type AskContext } from './Ask';
-import { Seasons, seasonOf } from './Seasons';
+import { Artwork, PlaceDialog, PlaceHero } from './Place';
 import './motion.css';
 import './styles.css';
 
@@ -59,7 +59,19 @@ const nav = [
   ['all', Layers3, 'すべての記録'],
   ['saved', Bookmark, 'ブックマーク'],
 ] as const;
-type Modal = 'name' | 'note' | 'new' | 'import' | 'settings' | 'search' | 'memories' | 'book' | 'quote' | null;
+type Modal =
+  | 'home'
+  | 'place'
+  | 'name'
+  | 'note'
+  | 'new'
+  | 'import'
+  | 'settings'
+  | 'search'
+  | 'memories'
+  | 'book'
+  | 'quote'
+  | null;
 
 function Calendar({
   selected,
@@ -508,7 +520,15 @@ function App() {
                 ))}
               </div>
             </div>
-            <Seasons className="landscape" season={seasonOf(page === 'day' ? selected : today)} />
+            {page === 'day' && selected <= today ? (
+              <PlaceHero state={state} date={selected} edit={() => setModal('place')} />
+            ) : (
+              <Artwork
+                className="landscape"
+                date={page === 'day' ? selected : today}
+                place={state.landscapes.home?.place}
+              />
+            )}
           </section>
           {page === 'day' && selected <= today && (
             <DayHeading page={state.days[selected]} today={selected === today} edit={setModal} />
@@ -581,7 +601,8 @@ function App() {
                   {group && (
                     <button className="group-day" onClick={() => chooseDay(r.date)}>
                       <CalendarDays size={15} />
-                      {dateLabel(r.date, true)}（{weekday[asDate(r.date).getDay()]}）<ChevronRight size={13} />
+                      {dateLabel(r.date, true)}（{weekday[asDate(r.date).getDay()]}）
+                      <ChevronRight size={13} />
                     </button>
                   )}
                   <div
@@ -668,6 +689,18 @@ function App() {
           )}
         </div>
       </main>
+      {(modal === 'home' || modal === 'place') && (
+        <PlaceDialog
+          state={state}
+          date={modal === 'home' ? today : selected}
+          home={modal === 'home'}
+          close={() => setModal(modal === 'home' ? 'settings' : null)}
+          saved={(slot, landscape) => {
+            setState({ ...state, landscapes: { ...state.landscapes, [slot]: landscape } });
+            setModal(null);
+          }}
+        />
+      )}
       {(modal === 'name' || modal === 'note') && (
         <DayEditor
           field={modal}
@@ -717,7 +750,7 @@ function App() {
           open={chooseDay}
         />
       )}
-      {modal === 'quote' && <MemoryQuote demo={demo} view={openRecord} close={() => setModal(null)} />}
+      {modal === 'quote' && <MemoryQuote state={state} view={openRecord} close={() => setModal(null)} />}
       {modal === 'search' && (
         <Dialog label="記録を検索" close={() => setModal(null)} kind="small">
           <form
@@ -744,6 +777,7 @@ function App() {
       )}
       {modal === 'settings' && (
         <Settings
+          home={() => setModal('home')}
           state={state}
           notice={notice}
           close={() => setModal(null)}

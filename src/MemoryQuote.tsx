@@ -1,20 +1,21 @@
 import { useEffect, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
-import { api, dateLabel, Dialog, Source } from './common';
-import { Seasons, seasonOf } from './Seasons';
+import { api, dateLabel, Dialog, Source, type State } from './common';
+import { Artwork, placeOn } from './Place';
 import './quote.css';
 
 type Quote = { id: string; date: string; time: string; source: string; text: string; more: boolean };
 
 export function MemoryQuote({
-  demo,
+  state,
   view,
   close,
 }: {
-  demo: boolean;
+  state: State;
   view: (id: string) => void;
   close: () => void;
 }) {
+  const { demo } = state;
   const [quote, setQuote] = useState<Quote | null>(null);
   const [previous, setPrevious] = useState('');
   const [busy, setBusy] = useState(true);
@@ -44,7 +45,11 @@ export function MemoryQuote({
           <p className="error">{error}</p>
         ) : quote ? (
           <>
-            <Seasons className="quote-plate" season={seasonOf(quote.date)} />
+            <Artwork
+              className="quote-plate"
+              date={quote.date}
+              place={state.entries.find((r) => r.id === quote.id)?.place ?? placeOn(state, quote.date)}
+            />
             <div className="quote-origin">
               {demo && <span>サンプル</span>}
               <time dateTime={quote.date + 'T' + quote.time}>

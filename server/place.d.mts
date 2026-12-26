@@ -1,0 +1,47 @@
+import type { Season } from '../src/season';
+export type Scene =
+  | 'coast'
+  | 'island'
+  | 'mountain'
+  | 'forest'
+  | 'city'
+  | 'village'
+  | 'desert'
+  | 'savanna'
+  | 'river'
+  | 'polar'
+  | 'fields'
+  | 'lake';
+export type Climate = 'north' | 'south' | 'monsoon-north' | 'monsoon-south' | 'equatorial';
+export type Phase = Season | 'wet' | 'dry';
+export type Light = 'morning' | 'day' | 'sunset' | 'night';
+export type Place = {
+  country: string;
+  region: string;
+  locality: string;
+  scene: Scene | 'auto';
+  climate: Climate | 'auto';
+  light: Light;
+  variant: number;
+};
+export const countries: { code: string; name: string; english: string }[];
+export function regions(country: string): { code: string; name: string }[];
+export const scenes: Record<Scene, string>;
+export const climates: Record<Climate, string>;
+export const phases: Record<Phase, string>;
+export const lights: Record<Light, string>;
+export function placeLabel(place: Place): string;
+export function cleanPlace(place: Partial<Place>): Place;
+export function sceneFor(
+  place: Place,
+  date: string,
+): {
+  country: string;
+  region: string;
+  scene: Scene;
+  phase: Phase;
+  season: Season;
+  climate: Climate;
+  light: Light;
+  seed: number;
+};

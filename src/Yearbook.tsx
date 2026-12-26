@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, ChevronLeft, ChevronRight, Sparkles, X } from 'lucide-react';
 import { api, dateLabel, type State, type RecordHead } from './common';
-import { Seasons, seasonOf, type Season } from './Seasons';
+import type { Season } from './season';
+import { Artwork, placeOn, seasonAt } from './Place';
+import { sceneFor, phases } from '../server/place.mjs';
 import { chapterDays, seasonNames } from './chapters';
 import './yearbook.css';
 
@@ -81,10 +83,17 @@ export function Yearbook({
   const [choices, setChoices] = useState<Partial<Record<Season, string>>>({});
   const dialog = useRef<HTMLDialogElement>(null);
   const paper = useRef<HTMLDivElement>(null);
-  const chapters = useMemo(() => chapterDays(dates, year, state, seasonOf), [year, dates, state]);
+  const chapters = useMemo(
+    () => chapterDays(dates, year, state, (date) => seasonAt(state, date)),
+    [year, dates, state],
+  );
   const leaves = chapters.map(({ season, options, selected, work }) => {
     const date = choices[season] || selected;
-    return { season, options, date, work: work.get(date), entry: state.days[date] };
+    const place = date ? placeOn(state, date) : null;
+    const local = place && sceneFor(place, date);
+    const tag =
+      local && local.climate === 'equatorial' ? '常緑' : local ? phases[local.phase] : seasonNames[season];
+    return { season, options, date, place, tag, work: work.get(date), entry: state.days[date] };
   });
   const selected = leaves.filter((leaf) => leaf.date).sort((a, b) => a.date.localeCompare(b.date));
   const works = selected.flatMap((leaf) => (leaf.work ? [leaf.work] : []));
@@ -148,7 +157,7 @@ export function Yearbook({
             <div>
               <small>{state.demo ? 'サンプル' : '日々ログ'}　年の本</small>
               <h2>{cover.entry?.title || '日々の記憶'}</h2>
-              <Seasons className="book-portrait" season={cover.season} />
+              <Artwork className="book-portrait" date={cover.date} place={cover.place} />
               <em>{year}</em>
               <button className="t-press" onClick={() => turn(1)}>
                 ページをめくる <ArrowRight size={17} />
@@ -160,48 +169,50 @@ export function Yearbook({
           <div className="book-spread t-page-slide" data-page={page}>
             {[1, 2].map((spread) => (
               <div key={spread} className="t-page" data-page-id={spread} inert={page !== spread}>
-                {leaves.slice(2 * spread - 2, 2 * spread).map(({ season, date, options, entry, work }) => (
-                  <section className={'book-leaf ' + season} key={season} aria-label={seasonNames[season]}>
-                    <div className="leaf-heading">
-                      <b>{seasonNames[season]}</b>
-                      {options.length > 1 ? (
-                        <select
-                          aria-label={seasonNames[season] + 'の記録'}
-                          value={date}
-                          onChange={(e) => setChoices({ ...choices, [season]: e.target.value })}
-                        >
-                          {options.map((d) => (
-                            <option key={d} value={d}>
-                              {dateLabel(d)}
-                            </option>
-                          ))}
-                        </select>
+                {leaves
+                  .slice(2 * spread - 2, 2 * spread)
+                  .map(({ season, date, options, entry, work, place, tag }) => (
+                    <section className={'book-leaf ' + season} key={season} aria-label={tag}>
+                      <div className="leaf-heading">
+                        <b>{tag}</b>
+                        {options.length > 1 ? (
+                          <select
+                            aria-label={tag + 'の記録'}
+                            value={date}
+                            onChange={(e) => setChoices({ ...choices, [season]: e.target.value })}
+                          >
+                            {options.map((d) => (
+                              <option key={d} value={d}>
+                                {dateLabel(d)}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          date && dateLabel(date)
+                        )}
+                      </div>
+                      <Artwork className="book-art" date={date} place={place} fallback={season} />
+                      {date ? (
+                        <>
+                          <h2>{entry?.title || work?.title || dateLabel(date)}</h2>
+                          {work && (work.summary || entry?.title) && <p>{work.summary || work.title}</p>}
+                          {entry?.note && <p className="book-note">{entry.note}</p>}
+                          <button className="open-leaf" onClick={() => open(date)}>
+                            この日を開く <ChevronRight size={15} />
+                          </button>
+                        </>
                       ) : (
-                        date && dateLabel(date)
+                        <p className="book-blank">この季節は、余白のまま。</p>
                       )}
-                    </div>
-                    <Seasons className="book-art" season={season} />
-                    {date ? (
-                      <>
-                        <h2>{entry?.title || work?.title || dateLabel(date)}</h2>
-                        {work && (work.summary || entry?.title) && <p>{work.summary || work.title}</p>}
-                        {entry?.note && <p className="book-note">{entry.note}</p>}
-                        <button className="open-leaf" onClick={() => open(date)}>
-                          この日を開く <ChevronRight size={15} />
-                        </button>
-                      </>
-                    ) : (
-                      <p className="book-blank">この季節は、余白のまま。</p>
-                    )}
-                  </section>
-                ))}
+                    </section>
+                  ))}
               </div>
             ))}
           </div>
         )}
         <section className="book-end" hidden={page !== 3}>
           <small>{year}年　あとがき</small>
-          {page === 3 && <Seasons className="book-art" season={end.season} />}
+          {page === 3 && <Artwork className="book-art" date={end.date} place={end.place} />}
           <h2>{end.entry?.title || end.work?.title || dateLabel(end.date)}</h2>
           {end.entry?.note && <p className="book-note">{end.entry.note}</p>}
           <button className="open-leaf" onClick={() => open(end.date)}>
@@ -216,7 +227,16 @@ export function Yearbook({
             <ChevronLeft size={19} />
           </button>
         )}
-        <span aria-live="polite">{['表紙', '春　／　夏', '秋　／　冬', 'あとがき'][page]}</span>
+        <span aria-live="polite">
+          {
+            [
+              '表紙',
+              leaves[0].tag + '　／　' + leaves[1].tag,
+              leaves[2].tag + '　／　' + leaves[3].tag,
+              'あとがき',
+            ][page]
+          }
+        </span>
         {page > 0 && page < 3 && (
           <button aria-label="次のページ" onClick={() => turn(page + 1)}>
             <ChevronRight size={19} />

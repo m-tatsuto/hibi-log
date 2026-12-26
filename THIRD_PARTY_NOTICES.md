@@ -95,3 +95,7 @@ even a single person at a company (one seat per person). If a company
 pays for or reimburses the plan, it must be Business.
 
 Full terms: https://transitions.dev/terms.html
+
+## Geographic labels
+
+The country code table is from the public domain tzdb. Subdivision data is from iso-3166 4.4.0 (MIT). See [data sources](docs/atlas.md) and the [license notice](server/atlas-data.mjs) included with the data.

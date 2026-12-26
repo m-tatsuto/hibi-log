@@ -1,3 +1,4 @@
+import type { Place } from '../server/place.mjs';
 import { Check, CircleDashed, Pause, PenLine, Bot } from 'lucide-react';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { X } from 'lucide-react';
@@ -5,6 +6,7 @@ import { X } from 'lucide-react';
 export const statuses = { done: '完了', doing: '進行中', waiting: '保留' };
 export type Status = keyof typeof statuses;
 export type Draft = {
+  place?: Place | null;
   date: string;
   time: string;
   project: string;
@@ -23,7 +25,13 @@ export type Draft = {
 export type RecordHead = Omit<Draft, 'details' | 'logs'> & { id: string; revision: number; demo: boolean };
 export type Entry = RecordHead & Draft;
 export type DayPage = { title: string; note: string; revision: number };
-export type State = { demo: boolean; entries: RecordHead[]; days: Record<string, DayPage> };
+export type Landscape = { place: Place | null; revision: number };
+export type State = {
+  landscapes: Record<string, Landscape>;
+  demo: boolean;
+  entries: RecordHead[];
+  days: Record<string, DayPage>;
+};
 export const labels = Object.keys(statuses) as Status[];
 export const pad = (num: number) => String(num).padStart(2, '0');
 export const day = (d = new Date()) => [d.getFullYear(), pad(d.getMonth() + 1), pad(d.getDate())].join('-');
