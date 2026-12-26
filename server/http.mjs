@@ -1,6 +1,7 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { InputError, openStore, checkDate } from './store.mjs';
+import { suggestTitle } from './day-title.mjs';
 import { retrieve, asMarkdown } from './recall.mjs';
 import { askModel, modelStatus, summarize } from './model.mjs';
 import { readSessions } from './sessions.mjs';
@@ -36,7 +37,7 @@ export async function start(
     switch (route) {
       case '/state': {
         const demo = store.isDemo();
-        return { demo, entries: store.list(demo) };
+        return { demo, entries: store.list(demo), days: store.days(demo) };
       }
       case '/mode': {
         if (typeof data.demo !== 'boolean') throw new InputError('表示を指定してください。');
@@ -73,6 +74,22 @@ export async function start(
             .map((r) => ({ ...r, continued: store.continued(r.sourceId) }));
         } finally {
           reading = false;
+        }
+      }
+      case '/day':
+        return store.saveDay(data);
+      case '/day-title': {
+        if (data.demo !== store.isDemo()) throw new InputError('表示が切り替わりました。画面を更新してください。', 409);
+        checkDate(data.date);
+        if (thinking) throw new InputError('AIが処理中です。少し待ってからお試しください。', 409);
+        const records = store.list(data.demo).filter((r) => r.date === data.date);
+        thinking = true;
+        try {
+          return await suggestTitle(records, generate);
+        } catch (error) {
+          return { reason: error.message };
+        } finally {
+          thinking = false;
         }
       }
       case '/model':

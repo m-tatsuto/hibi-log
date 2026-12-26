@@ -43,9 +43,19 @@ await mkdir('.runtime/test', { recursive: true });
 try {
   await page.goto(url);
   await page.waitForSelector('article');
+  await one('一日に名前をつける').click();
+  if (!process.env.HIBI_TEST_AI) {
+    await one('端末内AIに名前を聞く').click();
+    await one('この案を使う').click();
+    assert.equal(await dialog.getByLabel('一日の名前').inputValue(), '合成回答');
+  }
+  await dialog.getByLabel('一日の名前').fill('細部を整えた日');
+  await one('この名前にする').click();
+  await one('細部を整えた日').waitFor();
   await one('前の日').click();
   assert.equal(await page.locator('article').count(), 2);
   await one('今日').click();
+  await one('細部を整えた日').waitFor();
   await page.locator('.metric').nth(1).click();
   assert.equal(await page.locator('article').count(), 1);
   await page.locator('.metric').nth(1).click();
