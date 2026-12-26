@@ -56,6 +56,15 @@ try {
   assert.equal(await page.locator('article').count(), 2);
   await one('今日').click();
   await one('細部を整えた日').waitFor();
+  await one('今日のひとこと').click();
+  assert.equal(await dialog.getByText('端末内AIに名前を聞く').count(), 0);
+  await dialog.getByLabel('ひとこと').fill('窓の外はもう夜だった。');
+  await one('書き留める').click();
+  await one('窓の外はもう夜だった。').waitFor();
+  await page.reload();
+  await one('細部を整えた日').waitFor();
+  await one('窓の外はもう夜だった。').waitFor();
+  await snap('day');
   await page.locator('.metric').nth(1).click();
   assert.equal(await page.locator('article').count(), 1);
   await page.locator('.metric').nth(1).click();
@@ -79,6 +88,7 @@ try {
   await one('保存する').click();
   await one('印刷レイアウトを修正').waitFor();
   assert.equal(await page.locator('article').count(), 1);
+  assert.equal(await one('窓の外はもう夜だった。').count(), 0);
   await one('ブックマークに追加').click();
   await one('ブックマークを解除').waitFor();
   await page.reload();

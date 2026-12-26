@@ -22,7 +22,7 @@ export type Draft = {
 };
 export type RecordHead = Omit<Draft, 'details' | 'logs'> & { id: string; revision: number; demo: boolean };
 export type Entry = RecordHead & Draft;
-export type DayPage = { title: string; revision: number };
+export type DayPage = { title: string; note: string; revision: number };
 export type State = { demo: boolean; entries: RecordHead[]; days: Record<string, DayPage> };
 export const labels = Object.keys(statuses) as Status[];
 export const pad = (num: number) => String(num).padStart(2, '0');

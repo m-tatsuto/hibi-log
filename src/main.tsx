@@ -54,7 +54,7 @@ const nav = [
   ['all', Layers3, 'すべての記録'],
   ['saved', Bookmark, 'ブックマーク'],
 ] as const;
-type Modal = 'name' | 'new' | 'import' | 'settings' | 'search' | null;
+type Modal = 'name' | 'note' | 'new' | 'import' | 'settings' | 'search' | null;
 
 function Calendar({
   selected,
@@ -103,7 +103,7 @@ function Calendar({
         {Array.from({ length: Math.ceil((start + days) / 7) * 7 }, (_, i) => {
           const code = day(new Date(year, num, i - start + 1));
           const outside = i < start || i >= start + days,
-            hasLogs = active.has(code) || !!pages[code]?.title;
+            hasLogs = active.has(code) || !!pages[code]?.title || !!pages[code]?.note;
           return (
             <button
               className={
@@ -489,7 +489,7 @@ function App() {
             <Landscape />
           </section>
           {page === 'day' && selected <= today && (
-            <DayHeading page={state.days[selected]} edit={() => setModal('name')} />
+            <DayHeading page={state.days[selected]} today={selected === today} edit={setModal} />
           )}
           <div className="timeline-head">
             <h2>{page === 'day' ? 'タイムライン' : '記録一覧'}</h2>
@@ -646,8 +646,10 @@ function App() {
           )}
         </div>
       </main>
-      {modal === 'name' && (
+      {(modal === 'name' || modal === 'note') && (
         <DayEditor
+          field={modal}
+          today={selected === today}
           page={state.days[selected]}
           date={selected}
           demo={demo}

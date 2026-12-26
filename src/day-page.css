@@ -42,3 +42,11 @@
   line-height: 1.7;
   margin: 7px 0 12px;
 }
+.day-heading .day-note {
+  flex-basis: 100%;
+  justify-content: flex-start;
+  font-size: 15px;
+}
+.day-heading:has(.written) {
+  gap: 0 20px;
+}

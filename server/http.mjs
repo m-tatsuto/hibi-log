@@ -105,6 +105,11 @@ export async function start(
           thinking = false;
         }
       }
+      case '/export-all': {
+        if (data.demo !== store.isDemo()) throw new InputError('表示が切り替わりました。画面を更新してください。', 409);
+        const records = store.list(data.demo, true).filter((r) => !r.archived);
+        return asMarkdown(records, '', store.days(data.demo));
+      }
       case '/export':
       case '/ask': {
         const { ids } = data;
