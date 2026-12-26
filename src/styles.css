@@ -1447,6 +1447,7 @@ pre {
   }
   .landscape {
     width: 43%;
+    max-width: 180px;
     position: absolute;
     right: 0;
     top: 12px;
