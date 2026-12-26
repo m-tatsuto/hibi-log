@@ -63,6 +63,13 @@ export async function start(
         return store.create(data.entries);
       case '/update':
         return store.update(data.id, data.changes);
+      case '/story': {
+        if (typeof data.id !== 'string') throw new InputError('記録を指定してください。');
+        const item = store.get(data.id);
+        if (item.demo !== data.demo || item.demo !== store.isDemo() || item.archived)
+          throw new InputError('記録が見つかりません。画面を更新してください。', 404);
+        return data.open === true ? item : store.later(item);
+      }
       case '/preview': {
         if (reading) throw new InputError('履歴の読み込み中です。', 409);
         const day = checkDate(data.date);

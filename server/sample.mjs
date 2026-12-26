@@ -37,6 +37,7 @@ export function examples(now = new Date()) {
       'テスト用チャンネルへの投稿と、同じ週の二重送信を防ぐ処理を追加する。',
       '14:05　依頼　週報作成の手間を減らしたい。\n14:18　Codex　集計の境界を日本時間の月曜0時に設定。\n14:52　検証　先週の手集計と案件別の件数が一致。\n15:10　Codex　集計のテストは6件成功。Slack連携は未実装。',
       true,
+      `codex:${date(0)}:000000000000000000000001:0000000000000002`,
     ],
     [
       0,
@@ -98,6 +99,7 @@ export function examples(now = new Date()) {
       '集計スクリプトを書く。',
       '10:12　対象期間を月曜から日曜に確定。',
       true,
+      `codex:${date(1)}:000000000000000000000001:0000000000000001`,
     ],
     [
       2,
@@ -172,6 +174,7 @@ export function examples(now = new Date()) {
       next = '',
       logs = '',
       bookmarked = false,
+      sourceId = '',
     ]) => ({
       date: date(offset),
       time,
@@ -184,6 +187,7 @@ export function examples(now = new Date()) {
       next,
       logs,
       bookmarked,
+      sourceId,
     }),
   );
 }

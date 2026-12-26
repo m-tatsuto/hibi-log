@@ -741,7 +741,7 @@ function App() {
           change={change}
           notice={notice}
           close={() => setDetail(null)}
-          ask={(id) => question('', [detail], detail.title)}
+          ask={(item) => question('', [item], item.title)}
         />
       )}
       {toast && (
