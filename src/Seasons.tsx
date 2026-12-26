@@ -1,10 +1,12 @@
 import { useLayoutEffect, useRef } from 'react';
+import { weatherWash } from './weatherArt';
+import { weatherNames, type Weather } from '../server/place.mjs';
 import type { Season } from './season';
 export { seasonOf, type Season } from './season';
 
 type Pt = [number, number];
 type Paint = string | CanvasGradient;
-const plate = new Map<Season, HTMLCanvasElement>();
+const plate = new Map<string, HTMLCanvasElement>();
 const width = 600,
   height = 240,
   scale = 3;
@@ -65,7 +67,7 @@ const palettes = {
 };
 
 // Each plate uses the same drawing, with different washes on the paper.
-export function paintSeason(season: Season) {
+export function paintSeason(season: Season, weather: Weather = 'auto') {
   const canvas = document.createElement('canvas');
   canvas.width = width * scale;
   canvas.height = height * scale;
@@ -78,6 +80,7 @@ export function paintSeason(season: Season) {
     fall = season === 'autumn',
     sunny = season === 'summer',
     bloom = season === 'spring';
+  const air = weatherWash(c, weather, 1930);
   let seed = 1930;
   function rand() {
     seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
@@ -147,87 +150,97 @@ export function paintSeason(season: Season) {
   }
   const lineColor = '#3c403b';
   const [sx, sy, sr] = fall ? [225, 83, 29] : sunny ? [226, 57, 21] : snowy ? [220, 71, 25] : [219, 65, 25];
-  c.fillStyle = gradient(12, 144, ...p.sky);
-  c.fillRect(0, 0, width, 161);
-  haze(sx, sy, 130, fall ? '#ffad4faf' : '#fff4cd94');
-  dot(sx, sy, sr, p.sun);
-  for (let i = 0; i < 780; i++) {
-    const a = rand() * Math.PI * 2,
-      r = sr * Math.sqrt(rand());
-    dot(sx + r * Math.cos(a), sy + r * Math.sin(a), rand() * 0.55, '#fff3ba4f');
-  }
-  // Cumulus, with blue shadow tucked under the sunlit cauliflower edges.
-  function cloud(x: number, y: number, unit: number, tall = false) {
-    const body = tall ? '#dbeced' : fall ? '#fbc197' : '#fef3de';
-    const shade = tall ? '#94bed2' : fall ? '#cf8b78' : '#bbcbd3';
-    c.save();
-    c.translate(x, y);
-    c.scale(unit, tall ? unit : unit * 0.45);
-    const lobes: Pt[] = tall
-      ? [
-          [-78, -5],
-          [-51, -18],
-          [-30, -37],
-          [-15, -65],
-          [18, -44],
-          [39, -27],
-          [60, -11],
-          [95, -3],
-        ]
-      : [
-          [-72, -4],
-          [-49, -9],
-          [-28, -22],
-          [-4, -32],
-          [20, -22],
-          [47, -10],
-          [79, -3],
-        ];
-    c.globalAlpha = tall ? 0.96 : 0.55;
-    dot(0, 0, 109, body, 5);
-    for (const [cx, cy] of lobes) {
-      const r = 10 - cy * 0.31;
-      dot(cx, cy, r, body, r + 1);
-      for (let j = 0; j < 28; j++) {
-        const a = rand() * 5.5 - 3.6,
-          s = r * (0.76 + wiggle(0.15)),
-          v = r * (0.18 + rand() * 0.32);
-        dot(cx + Math.cos(a) * s, cy + Math.sin(a) * s, v, Math.sin(a) < -0.56 ? '#fffef5' : body, v * 0.87);
+  function fairSky() {
+    c.fillStyle = weather === 'clear' ? gradient(12, 144, '#4ca2d2', p.sky[1]) : gradient(12, 144, ...p.sky);
+    c.fillRect(0, 0, width, 161);
+    haze(sx, sy, 130, fall ? '#ffad4faf' : '#fff4cd94');
+    dot(sx, sy, sr, p.sun);
+    for (let i = 0; i < 780; i++) {
+      const a = rand() * Math.PI * 2,
+        r = sr * Math.sqrt(rand());
+      dot(sx + r * Math.cos(a), sy + r * Math.sin(a), rand() * 0.55, '#fff3ba4f');
+    }
+    if (weather === 'clear') return;
+    // Cumulus, with blue shadow tucked under the sunlit cauliflower edges.
+    function cloud(x: number, y: number, unit: number, tall = false) {
+      const body = tall ? '#dbeced' : fall ? '#fbc197' : '#fef3de';
+      const shade = tall ? '#94bed2' : fall ? '#cf8b78' : '#bbcbd3';
+      c.save();
+      c.translate(x, y);
+      c.scale(unit, tall ? unit : unit * 0.45);
+      const lobes: Pt[] = tall
+        ? [
+            [-78, -5],
+            [-51, -18],
+            [-30, -37],
+            [-15, -65],
+            [18, -44],
+            [39, -27],
+            [60, -11],
+            [95, -3],
+          ]
+        : [
+            [-72, -4],
+            [-49, -9],
+            [-28, -22],
+            [-4, -32],
+            [20, -22],
+            [47, -10],
+            [79, -3],
+          ];
+      c.globalAlpha = tall ? 0.96 : 0.55;
+      dot(0, 0, 109, body, 5);
+      for (const [cx, cy] of lobes) {
+        const r = 10 - cy * 0.31;
+        dot(cx, cy, r, body, r + 1);
+        for (let j = 0; j < 28; j++) {
+          const a = rand() * 5.5 - 3.6,
+            s = r * (0.76 + wiggle(0.15)),
+            v = r * (0.18 + rand() * 0.32);
+          dot(
+            cx + Math.cos(a) * s,
+            cy + Math.sin(a) * s,
+            v,
+            Math.sin(a) < -0.56 ? '#fffef5' : body,
+            v * 0.87,
+          );
+        }
+        dot(cx - 1, cy - r * 0.52, r * 0.8, '#fffdf4', r * 0.5);
+        dot(cx + 3, cy + r * 0.4, r * 0.8, shade + '59', r * 0.28);
       }
-      dot(cx - 1, cy - r * 0.52, r * 0.8, '#fffdf4', r * 0.5);
-      dot(cx + 3, cy + r * 0.4, r * 0.8, shade + '59', r * 0.28);
+      for (let i = 0; i < 115; i++) {
+        const a = wiggle(118),
+          b = wiggle(6);
+        ink(
+          a,
+          b,
+          a + rand() * 42,
+          b + wiggle(0.5),
+          pick([shade + '77', body + 'bc', '#fff9e9bf']),
+          rand() * 2 + 0.27,
+          0.4,
+        );
+      }
+      c.restore();
     }
-    for (let i = 0; i < 115; i++) {
-      const a = wiggle(118),
-        b = wiggle(6);
-      ink(
-        a,
-        b,
-        a + rand() * 42,
-        b + wiggle(0.5),
-        pick([shade + '77', body + 'bc', '#fff9e9bf']),
-        rand() * 2 + 0.27,
-        0.4,
-      );
+    if (sunny) {
+      cloud(420, 107, 0.9, true);
+      cloud(110, 100, 0.61, true);
+      cloud(253, 85, 0.28);
+    } else {
+      cloud(419, fall ? 64 : 62, 0.72);
+      cloud(90, 58, 0.69);
+      cloud(173, 93, 0.42);
+      if (fall) cloud(258, 99, 0.62);
     }
-    c.restore();
+    for (let i = 0; i < 65; i++) {
+      const x = rand() * 600,
+        y = 52 + rand() * 64;
+      ink(x, y, x + rand() * 60, y + wiggle(1.1), fall ? '#fff0bb82' : '#fffdf5a0', rand() * 0.9, 0.25);
+    }
   }
-  if (sunny) {
-    cloud(420, 107, 0.9, true);
-    cloud(110, 100, 0.61, true);
-    cloud(253, 85, 0.28);
-  } else {
-    cloud(419, fall ? 64 : 62, 0.72);
-    cloud(90, 58, 0.69);
-    cloud(173, 93, 0.42);
-    if (fall) cloud(258, 99, 0.62);
-  }
-  for (let i = 0; i < 65; i++) {
-    const x = rand() * 600,
-      y = 52 + rand() * 64;
-    ink(x, y, x + rand() * 60, y + wiggle(1.1), fall ? '#fff0bb82' : '#fffdf5a0', rand() * 0.9, 0.25);
-  }
-
+  if (air.overcast) air.sky();
+  else fairSky();
   // Peaks, slopes and scored pen lines, drawn in separate layers to retain their silhouettes.
   seed = 3576;
   const peakLine = contour(
@@ -483,6 +496,7 @@ export function paintSeason(season: Season) {
   );
 
   // A peninsular point slopes toward the cabin. Its silhouette is fixed across seasons.
+  air.mist();
   seed = 110;
   for (const [x, h] of [
     [371, 46],
@@ -831,6 +845,7 @@ export function paintSeason(season: Season) {
       0.19,
     );
   }
+  air.water(181);
   for (let i = 0; i < 109; i++) {
     const v = rand(),
       x = sx + wiggle(12 + v * 27),
@@ -840,7 +855,7 @@ export function paintSeason(season: Season) {
       y,
       x + rand() * 12,
       y + wiggle(0.5),
-      pick(['#fff9d6', p.sun + 'c6', '#fffef5', '#ffce79']),
+      pick(air.overcast ? ['#e4f5fa44'] : ['#fff9d6', p.sun + 'c6', '#fffef5', '#ffce79']),
       rand() * 1.6 + 0.22,
       0.18,
     );
@@ -902,7 +917,7 @@ export function paintSeason(season: Season) {
         y = 76 + rand() * 116;
       dot(x, y, rand() * 1.52 + 0.48, pick(p.accents), rand() * 0.71 + 0.4, wiggle(Math.PI));
     }
-  } else {
+  } else if (weather === 'auto') {
     for (let i = 0; i < 495; i++) {
       const x = rand() * 588,
         y = rand() * 196;
@@ -974,7 +989,7 @@ export function paintSeason(season: Season) {
             [257, 59, 4.2],
             [269, 61, 4],
           ];
-  for (const [x, y, w] of flock) {
+  for (const [x, y, w] of air.overcast ? [] : flock) {
     c.beginPath();
     c.moveTo(x - w, y - w * 0.42);
     c.quadraticCurveTo(x - 1, y - w * 0.42, x, y + w * 0.31);
@@ -983,6 +998,7 @@ export function paintSeason(season: Season) {
     c.lineWidth = w * 0.19;
     c.stroke();
   }
+  air.finish();
   // Watercolour grain and a ragged, feathered margin. The canvas itself stays transparent.
   const image = c.getImageData(0, 0, canvas.width, canvas.height);
   const rgba = image.data;
@@ -1012,23 +1028,40 @@ export function paintSeason(season: Season) {
   return canvas;
 }
 
-export function Seasons({ season, className }: { season: Season; className?: string }) {
+export function Seasons({
+  season,
+  weather = 'auto',
+  className,
+}: {
+  season: Season;
+  weather?: Weather;
+  className?: string;
+}) {
   const ref = useRef<HTMLCanvasElement>(null);
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    if (!plate.has(season)) plate.set(season, paintSeason(season));
+    const key = season + ':' + weather;
+    if (!plate.has(key)) {
+      if (plate.size >= 6) plate.delete(plate.keys().next().value!);
+      plate.set(key, paintSeason(season, weather));
+    }
     const ctx = el.getContext('2d')!;
     ctx.clearRect(0, 0, el.width, el.height);
-    ctx.drawImage(plate.get(season)!, 0, 0);
-  }, [season]);
+    ctx.drawImage(plate.get(key)!, 0, 0);
+  }, [season, weather]);
   return (
     <canvas
       ref={ref}
       width={width * scale}
       height={height * scale}
       className={className}
-      aria-hidden="true"
+      role="img"
+      aria-label={
+        { spring: '春', summer: '夏', autumn: '秋', winter: '冬' }[season] +
+        'の湖' +
+        (weather === 'auto' ? '' : ' ・ ' + weatherNames[weather])
+      }
     />
   );
 }

@@ -1,4 +1,4 @@
-import { cleanPlace } from './place.mjs';
+import { cleanPlace, cleanWeather } from './place.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -37,6 +37,21 @@ function placeValue(input) {
     throw new InputError('場所と風景の設定を確認してください。');
   }
 }
+function weatherValue(value) {
+  try {
+    return cleanWeather(value);
+  } catch {
+    throw new InputError('天気を選び直してください。');
+  }
+}
+
+// A day can have weather without a place. Legacy rows are a place or null.
+// Keep both choices in the same revision and never store a weather search.
+function unpackLandscape(raw) {
+  const { weather, ...place } = JSON.parse(raw) ?? {};
+  return { place: place.country ? place : null, ...(weather ? { weather } : {}) };
+}
+
 const limits = {
   title: 180,
   summary: 650,
@@ -66,6 +81,8 @@ function clean(input) {
   entry.source ||= '手入力';
   entry.project ||= '未分類';
   if (input.place != null) entry.place = placeValue(input.place);
+  const weather = weatherValue(input.weather);
+  if (weather !== 'auto') entry.weather = weather;
   entry.bookmarked = !!input.bookmarked;
   entry.archived = !!input.archived;
   return entry;
@@ -225,7 +242,7 @@ export function openStore(path = process.env.HIBI_DB || defaultPath) {
     return Object.fromEntries(
       rows.map(({ slot, revision, place, picture }) => [
         slot,
-        { revision, place: JSON.parse(place), picture },
+        { revision, ...unpackLandscape(place), picture },
       ]),
     );
   }
@@ -244,10 +261,16 @@ export function openStore(path = process.env.HIBI_DB || defaultPath) {
     if (demo !== isDemo()) throw new InputError('表示が切り替わりました。', 409);
     db.prepare('INSERT OR REPLACE INTO settings(name,value) VALUES(?,?)').run('art:' + Number(demo), id);
   }
-  function saveLandscape({ demo, slot, revision, place, pictureId }, artwork) {
+  function saveLandscape({ demo, slot, revision, place, pictureId, weather }, artwork) {
     if (typeof slot !== 'string' || place === undefined) throw new InputError('場所を指定してください。');
     if (slot !== 'home') checkDate(slot);
     const value = placeValue(place);
+    const sky = weatherValue(weather);
+    if (slot === 'home' && sky !== 'auto') throw new InputError('天気は日付ごとに選んでください。');
+    // Choosing a seasonal sky can override a memo even on a placeless day.
+    // Removing the day override omits weather and restores the memo's sky.
+    const explicit = sky !== 'auto' || (!value && slot !== 'home' && weather !== undefined);
+    const json = JSON.stringify(explicit ? { ...value, weather: sky } : value);
     return transaction(() => {
       if (demo !== isDemo()) throw new InputError('表示が切り替わりました。画面を更新してください。', 409);
       const current = db
@@ -258,7 +281,7 @@ export function openStore(path = process.env.HIBI_DB || defaultPath) {
       db.prepare(
         `INSERT INTO landscapes(demo,slot,revision,place) VALUES(?,?,1,?)
         ON CONFLICT(demo,slot) DO UPDATE SET revision=revision+1, place=excluded.place`,
-      ).run(Number(demo), slot, JSON.stringify(value));
+      ).run(Number(demo), slot, json);
       let picture = null;
       if (artwork && value && slot !== 'home') {
         picture = randomUUID();
@@ -278,7 +301,7 @@ export function openStore(path = process.env.HIBI_DB || defaultPath) {
       } else {
         db.prepare('DELETE FROM illustrations WHERE demo=? AND slot=?').run(Number(demo), slot);
       }
-      return { revision: revision + 1, place: value, picture };
+      return { revision: revision + 1, ...unpackLandscape(json), picture };
     });
   }
   const later = (item) => laterRecords(db, item);

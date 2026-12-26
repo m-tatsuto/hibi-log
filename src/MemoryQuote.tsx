@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { api, dateLabel, Dialog, Source, type State } from './common';
-import { Artwork, placeOn } from './Place';
+import { Artwork, placeOn, weatherOn } from './Place';
 import './quote.css';
 
 type Quote = { id: string; date: string; time: string; source: string; text: string; more: boolean };
@@ -38,7 +38,8 @@ export function MemoryQuote({
     };
   }, [demo, previous]);
 
-  const memoPlace = quote && state.entries.find((r) => r.id === quote.id)?.place;
+  const memo = quote && state.entries.find((r) => r.id === quote.id);
+  const memoPlace = memo?.place;
   return (
     <Dialog label="あの日の自分" close={close} kind="memory-quote">
       <div className="dialog-body" aria-live="polite" aria-busy={busy}>
@@ -49,7 +50,8 @@ export function MemoryQuote({
             <Artwork
               className="quote-plate"
               date={quote.date}
-              picture={memoPlace ? null : state.landscapes[quote.date]?.picture}
+              picture={memoPlace || memo?.weather ? null : state.landscapes[quote.date]?.picture}
+              weather={memo?.weather ?? (memoPlace ? 'auto' : weatherOn(state, quote.date))}
               place={memoPlace ?? placeOn(state, quote.date)}
             />
             <div className="quote-origin">

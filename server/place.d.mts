@@ -16,6 +16,9 @@ export type Climate = 'north' | 'south' | 'monsoon-north' | 'monsoon-south' | 'e
 export type Phase = Season | 'wet' | 'dry';
 export type Biome = 'tropical' | 'mild' | 'temperate' | 'boreal' | 'arid' | 'polar';
 export type Relief = 'flat' | 'hills' | 'alpine';
+export type Weather = 'auto' | 'clear' | 'cloudy' | 'rain' | 'snow' | 'fog' | 'storm';
+export const weatherNames: Record<Weather, string>;
+export function cleanWeather(value?: unknown): Weather;
 export type Light = 'morning' | 'day' | 'sunset' | 'night';
 export type Place = {
   country: string;
@@ -38,7 +41,9 @@ export function motifName(view: { country: string; region: string; scene: Scene 
 export function sceneFor(
   place: Place,
   date: string,
+  weather?: Weather,
 ): {
+  weather: Weather;
   country: string;
   region: string;
   scene: Scene;

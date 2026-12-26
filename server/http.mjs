@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { agents, illustrate, subjectFor, drawingAdvice } from './illustrators.mjs';
-import { cleanPlace, sceneFor } from './place.mjs';
+import { cleanPlace, cleanWeather, sceneFor } from './place.mjs';
+import { createWeatherLookup } from './weather.mjs';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { InputError, openStore, checkDate } from './store.mjs';
@@ -34,7 +35,12 @@ const assets = new Map([
 
 export async function start(
   port = 4317,
-  { store = openStore(), sessions = readSessions, generate = askModel } = {},
+  {
+    store = openStore(),
+    sessions = readSessions,
+    generate = askModel,
+    weatherLookup = createWeatherLookup(),
+  } = {},
 ) {
   let reading = false,
     thinking = false;
@@ -52,6 +58,21 @@ export async function start(
           artists: agents,
           artist: store.illustrator(),
         };
+      }
+      case '/weather': {
+        if (data.demo !== store.isDemo() || data.confirm !== true)
+          throw new InputError('天気を調べる操作を確認してください。');
+        const { action, query, country, id, date } = data;
+        if (action !== 'search' && action !== 'lookup') throw new InputError('操作を確認してください。');
+        try {
+          // Deliberately omit the journal, saved location and agent settings.
+          const request = action === 'search' ? { action, query, country } : { action, id, date };
+          const response = await weatherLookup(request);
+          if (data.demo !== store.isDemo()) throw new Error('表示が切り替わりました。');
+          return response;
+        } catch (error) {
+          throw new InputError(error.message);
+        }
       }
       case '/artist': {
         if (data.id !== '' && !agents.some((a) => a.available && a.id === data.id))
@@ -73,8 +94,9 @@ export async function start(
         )
           throw new InputError('絵の資料を確認してください。');
         checkDate(date);
-        let place;
+        let place, weather;
         try {
+          weather = cleanWeather(data.weather);
           place = cleanPlace(data.place);
         } catch {}
         if (!place) throw new InputError('場所を選んでください。');
@@ -85,13 +107,13 @@ export async function start(
             artist,
             subjectFor(place, date, hint),
             data.full === true,
-            drawingAdvice(sceneFor(place, date)),
+            drawingAdvice(sceneFor(place, date, weather)),
           );
           if (demo !== store.isDemo() || artist !== store.illustrator())
             throw new InputError('表示または連携先が変わりました。', 409);
           const token = randomUUID();
           if (previews.size >= 4) previews.delete(previews.keys().next().value);
-          previews.set(token, { demo, date, place, art, until: Date.now() + expiry });
+          previews.set(token, { demo, date, place, weather, art, until: Date.now() + expiry });
           const timer = setTimeout(() => previews.delete(token), expiry);
           timer.unref();
           return { token, art };
@@ -112,7 +134,10 @@ export async function start(
           pending.until < Date.now()
         )
           throw new InputError('候補の期限が切れました。もう一度絵を作ってください。', 409);
-        const saved = store.saveLandscape({ ...data, place: pending.place }, pending.art);
+        const saved = store.saveLandscape(
+          { ...data, place: pending.place, weather: pending.weather },
+          pending.art,
+        );
         previews.delete(data.token);
         return saved;
       }

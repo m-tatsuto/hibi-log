@@ -1,19 +1,21 @@
 {
   const $ = (id) => document.getElementById(id);
-  const { scenes, phases, lights, countries, regions } = current.api;
-  let view = 'jp',
+  const { scenes, phases, lights, weatherNames, countries, regions } = current.api;
+  let view = location.hash === '#weather' ? 'weather' : 'jp',
     page = 0,
     variant = 0,
     before = false;
   const compare = typeof prior !== 'undefined';
   $('compare').hidden = !compare;
   const options = (id, pairs) => pairs.forEach(([value, text]) => $(id).add(new Option(text, value)));
+  options('weather', Object.entries(weatherNames));
   options('scene', Object.entries(scenes));
   options('light', Object.entries(lights));
   options('country', [['', 'すべての国・地域'], ...countries.map((row) => [row.code, row.name])]);
   for (let month = 1; month <= 12; month++) $('month').add(new Option(month + '月', month));
   $('month').value = '4';
   $('light').value = 'day';
+  if (view === 'weather') $('scene').value = 'lake';
   const studyPlaces = {
     coast: 'JP-04',
     island: 'JP-47',
@@ -42,6 +44,9 @@
   let generation = 0;
   function update() {
     const id = ++generation;
+    const skies = view === 'weather';
+    if (skies) before = false;
+    const weather = before || skies ? 'auto' : $('weather').value;
     const edition = before ? prior : current;
     const { api } = edition;
     const samples = view === 'study',
@@ -50,7 +55,9 @@
     for (const tab of document.querySelectorAll('[data-view]'))
       tab.setAttribute('aria-pressed', tab.dataset.view === view);
     $('country').parentElement.hidden = !world;
-    $('scene').parentElement.hidden = !samples;
+    $('scene').parentElement.hidden = !samples && !skies;
+    $('weather').parentElement.hidden = skies || before;
+    $('compare').hidden = !compare || skies;
     $('month').parentElement.hidden = $('light').parentElement.hidden = samples || original;
     $('change').hidden = original;
     $('compare').textContent = before ? '変更後に戻る' : '変更前を見る';
@@ -58,10 +65,21 @@
     const country = world ? $('country').value : 'JP';
     const date = (m) => '2026-' + String(m).padStart(2, '0') + '-15';
     let items;
-    if (original)
+    if (skies) {
+      const scene = $('scene').value;
+      const [country, region = ''] = studyPlaces[scene].split('-');
+      const place = api.cleanPlace({ country, region, scene, variant, light: $('light').value });
+      items = Object.entries(weatherNames)
+        .filter(([code]) => code !== 'auto')
+        .map(([code, name]) => ({
+          title: name,
+          subtitle: api.placeLabel(place) + ' ・ ' + lights[place.light],
+          spec: api.sceneFor(place, date($('month').value), code),
+        }));
+    } else if (original)
       items = Object.keys(phases)
         .slice(0, 4)
-        .map((phase) => ({ title: phases[phase], subtitle: '場所なし', spec: { phase } }));
+        .map((phase) => ({ title: phases[phase], subtitle: '場所なし', spec: { phase, weather } }));
     else if (samples) {
       const scene = $('scene').value;
       const [country, region = ''] = studyPlaces[scene].split('-');
@@ -69,7 +87,11 @@
         Object.keys(lights).map((light) => ({
           title: title + '　' + lights[light],
           subtitle: scenes[scene] + ' ・ 手動設定',
-          spec: api.sceneFor(api.cleanPlace({ country, region, variant, scene, light, climate }), date(m)),
+          spec: api.sceneFor(
+            api.cleanPlace({ country, region, variant, scene, light, climate }),
+            date(m),
+            weather,
+          ),
         })),
       );
     } else {
@@ -86,7 +108,7 @@
           variant,
           light: $('light').value,
         });
-        const spec = api.sceneFor(place, date($('month').value));
+        const spec = api.sceneFor(place, date($('month').value), weather);
         const label = api.motifName ? api.motifName(spec) : scenes[spec.scene];
         return {
           title: item.name,
@@ -95,6 +117,7 @@
         };
       });
     }
+    if (weather !== 'auto') for (const item of items) item.subtitle += ' ・ ' + weatherNames[weather];
     const pages = Math.ceil(items.length / batch);
     $('total').textContent =
       (before ? '変更前　' : '') +
@@ -142,6 +165,8 @@
   for (const tab of document.querySelectorAll('[data-view]'))
     tab.onclick = () => {
       view = tab.dataset.view;
+      if (location.protocol !== 'file:')
+        history.replaceState(null, '', location.pathname + (view === 'weather' ? '#weather' : ''));
       page = 0;
       update();
     };

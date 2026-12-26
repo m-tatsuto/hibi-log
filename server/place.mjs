@@ -23,6 +23,20 @@ export const climates = {
 };
 export const phases = { spring: '春', summer: '夏', autumn: '秋', winter: '冬', wet: '雨季', dry: '乾季' };
 export const lights = { morning: '朝', day: '昼', sunset: '夕暮れ', night: '夜' };
+export const weatherNames = {
+  auto: 'おまかせ',
+  clear: '晴れ',
+  cloudy: '曇り',
+  rain: '雨',
+  snow: '雪',
+  fog: '霧',
+  storm: '雷雨',
+};
+export function cleanWeather(value = 'auto') {
+  if (typeof value !== 'string' || !Object.hasOwn(weatherNames, value))
+    throw new Error('天気を選び直してください。');
+  return value;
+}
 const countryMap = new Map(countries.map((c) => [c.code, c.name]));
 
 export function cleanPlace(value) {
@@ -97,7 +111,8 @@ export function motifName({ country, region, scene }) {
   return scenes[scene];
 }
 
-export function sceneFor(place, date) {
+export function sceneFor(place, date, weather = 'auto') {
+  cleanWeather(weather);
   const { country, region, locality, variant } = place;
   const defaults = profile(country, region);
   const climate = place.climate === 'auto' ? defaults.climate : place.climate;
@@ -130,8 +145,13 @@ export function sceneFor(place, date) {
     layout: variant % 4,
     biome: metadata.biome,
     relief: metadata.relief,
-    snow: metadata.snow && !['wet', 'dry'].includes(phase),
-    rain: phase === 'wet' && climate !== 'equatorial',
+    weather,
+    // Snow on the ground may remain even under clear skies.
+    snow: weather === 'snow' || (metadata.snow && !['wet', 'dry'].includes(phase)),
+    rain:
+      weather === 'auto'
+        ? phase === 'wet' && climate !== 'equatorial'
+        : weather === 'rain' || weather === 'storm',
     scene,
     phase,
     season,
