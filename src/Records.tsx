@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { AgentChoice } from './Illustrator';
 import { Artwork, MemoPlace } from './Place';
+import { weatherLabel } from './Weather';
 import { placeLabel } from '../server/place.mjs';
 import { MapPin } from 'lucide-react';
 import { Story } from './Story';
@@ -251,7 +252,14 @@ export function Editor({
               placeholder="再開するときの最初の一歩"
             />
           </label>
-          <MemoPlace place={item.place} date={item.date} set={(place) => set({ place })} />
+          <MemoPlace
+            place={item.place}
+            date={item.date}
+            set={(place) => set({ place })}
+            demo={isDemo}
+            weather={item.weather}
+            choose={(weather) => set({ weather })}
+          />
           <details open={!!(original.details || original.logs || importing)} className="extra">
             <summary>詳細・ログを残す</summary>
             <label>
@@ -381,11 +389,11 @@ export function Detail({
             <ArrowLeft size={15} /> 前の記録に戻る
           </button>
         )}
-        {item.place && (
+        {(item.place || weatherLabel(item.weather)) && (
           <div className="place-record">
-            <Artwork className="memo-art" date={item.date} place={item.place} />
-            <MapPin size={13} />
-            {placeLabel(item.place)}
+            <Artwork className="memo-art" date={item.date} place={item.place} weather={item.weather} />
+            {item.place && <MapPin size={13} />}
+            {[item.place && placeLabel(item.place), weatherLabel(item.weather)].filter(Boolean).join(' ・ ')}
           </div>
         )}
         <div className="detail-meta">
@@ -469,11 +477,13 @@ export function Detail({
 }
 
 export function Importer({
+  demo,
   initialDate,
   projects,
   close,
   create,
 }: {
+  demo: boolean;
   initialDate: string;
   projects: string[];
   close: () => void;
@@ -517,6 +527,7 @@ export function Importer({
     return (
       <Editor
         initial={items[index]}
+        isDemo={demo}
         importing
         projects={projects}
         close={() => setIndex(null)}

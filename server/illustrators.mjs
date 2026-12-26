@@ -175,13 +175,18 @@ export function drawingAdvice(spec) {
     fields: '畦や畑の列は同じ消失点に向ける。その月に見られる作物を選ぶ。',
     lake: '対岸は淡く、桟橋や船の接水点に短い反射と影を入れる。',
   };
-  const weather = spec.snow
-    ? '地面に積雪。'
-    : spec.rain
-      ? '雨でにじむ光。'
-      : spec.scene === 'polar'
-        ? '氷雪の風景。'
-        : '地面に積雪を足さない。';
+  const sky = {
+    auto: spec.rain ? '雨でにじむ光。' : '',
+    clear: '晴れ。空は澄み、光と影の境目がくっきり見える。雨や降雪は描かない。',
+    cloudy: '曇り。空を厚い雲が覆い、影は淡い。雨は降っていない。',
+    rain: '雨。細い雨脚と濡れた路面、水面に小さな波紋。',
+    snow: '雪。大小の白い雪片が静かに降り、輪郭がやわらぐ。',
+    fog: '霧。遠くの輪郭ほどかすみ、近くのものははっきり見える。',
+    storm: '雷雨。暗い雲、遠くの稲光と強い雨。空の光が水面を照らす。',
+  };
+  const weather =
+    sky[spec.weather] +
+    (spec.snow ? '地面に積雪。' : spec.scene === 'polar' ? '氷雪の風景。' : '地面に積雪を足さない。');
   return [
     terrain[spec.relief],
     climate[spec.biome],

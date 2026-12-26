@@ -727,6 +727,7 @@ function App() {
       )}
       {modal === 'import' && (
         <Importer
+          demo={demo}
           initialDate={draftDate > today ? today : draftDate}
           projects={projects}
           close={() => setModal(null)}

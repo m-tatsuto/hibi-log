@@ -31,7 +31,7 @@ try {
     const rows = store
       .list(false, false, command === 'search' ? option : '')
       .filter((r) => !r.archived && (command === 'search' || r.date === (option || localDay())));
-    console.log(JSON.stringify(rows.map(({ place, ...record }) => record), null, 2));
+    console.log(JSON.stringify(rows.map(({ place, weather, ...record }) => record), null, 2));
   } else if (command === 'show' && option) {
     const item = store.get(option);
     if (item.demo || item.archived) throw new Error('表示中の個人記録に含まれていません。');

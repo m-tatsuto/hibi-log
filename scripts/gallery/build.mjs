@@ -15,7 +15,7 @@ async function art(root, name) {
   import {paintSeason} from './src/Seasons';
   import * as api from './server/place.mjs';
   export {api};
-  export function draw(spec){return spec.scene?paintPlace(spec):paintSeason(spec.phase)}
+  export function draw(spec){return spec.scene?paintPlace(spec):paintSeason(spec.phase, spec.weather)}
  `,
     },
     // In the first release the four plates were private to the React component.

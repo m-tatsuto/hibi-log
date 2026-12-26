@@ -42,7 +42,7 @@ try {
   await hero.getByText('日本・東京都').waitFor();
   await page.locator('.card-main').first().click();
   await btn('編集', dialog).click();
-  await dialog.getByText('この記録に場所を添える').click();
+  await dialog.getByText('この記録に場所や天気を添える').click();
   await country('JP');
   await region('47');
   await btn('保存する').click();

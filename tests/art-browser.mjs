@@ -10,9 +10,8 @@ import assert from 'node:assert/strict';
 const root = resolve(process.argv[2] || '.'),
   dest = resolve(process.argv[3] || '.runtime/plates');
 await mkdir(dest, { recursive: true });
-const { scenes, lights, phases, countries, regions, sceneFor, cleanPlace, motifName } = await import(
-  pathToFileURL(join(root, 'server/place.mjs'))
-);
+const { scenes, lights, phases, weatherNames, countries, regions, sceneFor, cleanPlace, motifName } =
+  await import(pathToFileURL(join(root, 'server/place.mjs')));
 const { outputFiles } = await build({
   stdin: {
     resolveDir: root,
@@ -26,7 +25,7 @@ const { outputFiles } = await build({
  const root=createRoot(target);
  export function draw(spec) {
    if(spec.scene) return paintPlace(spec);
-   flushSync(()=>root.render(<Seasons season={spec.phase}/>));
+   flushSync(()=>root.render(<Seasons season={spec.phase} weather={spec.weather}/>));
    return target.firstChild;
  }`,
   },
@@ -60,25 +59,32 @@ const types = [
   ['乾季', 1, 'monsoon-north'],
   ['常緑', 7, 'equatorial'],
 ];
-const spec = (code, month, overrides = {}) => {
+const spec = (code, month, overrides = {}, weather = 'auto') => {
   const [country, region = ''] = code.split('-');
   return sceneFor(
     cleanPlace({ country, region, ...overrides }),
     '2026-' + String(month).padStart(2, '0') + '-15',
+    weather,
   );
 };
 const sheets = {};
-for (const [scene, code] of Object.entries(samples)) {
-  sheets[scene] = types.flatMap(([tag, month, climate]) =>
-    Object.keys(lights).map((light) => ({
-      label: scenes[scene] + '　' + tag + ' ・ ' + lights[light],
-      spec: spec(code, month, { scene, climate, light }),
-    })),
-  );
+const weatherPass = process.argv[4] === '--weather';
+const skies = weatherPass ? Object.keys(weatherNames).filter((w) => w !== 'auto') : ['auto'];
+for (const weather of skies) {
+  const prefix = weatherPass ? 'sky-' + weather + '-' : '';
+  const note = weatherPass ? weatherNames[weather] + ' ・ ' : '';
+  for (const [scene, code] of Object.entries(samples)) {
+    sheets[prefix + scene] = types.flatMap(([tag, month, climate]) =>
+      Object.keys(lights).map((light) => ({
+        label: scenes[scene] + '　' + tag + ' ・ ' + note + lights[light],
+        spec: spec(code, month, { scene, climate, light }, weather),
+      })),
+    );
+  }
+  sheets[prefix + 'original'] = Object.keys(phases)
+    .slice(0, 4)
+    .map((phase) => ({ label: '場所なし ・ ' + note + phases[phase], spec: { phase, weather } }));
 }
-sheets.original = Object.keys(phases)
-  .slice(0, 4)
-  .map((phase) => ({ label: '場所なし ・ ' + phases[phase], spec: { phase } }));
 function paginate(prefix, items) {
   for (let i = 0; i < items.length; i += 24) sheets[prefix + (1 + i / 24)] = items.slice(i, i + 24);
 }
@@ -150,8 +156,9 @@ if (remaining) {
       .flatMap(({ code }) => regions(code).map((r) => local(code + '-' + r.code, r.name))),
   );
 }
-const selected = remaining ? /^regions/ : new RegExp(process.argv[4] || '');
+const selected = weatherPass ? /^sky-/ : remaining ? /^regions/ : new RegExp(process.argv[4] || '');
 const browser = await chromium.launch({ channel: 'chrome' });
+const failures = [];
 let total = 0;
 try {
   const page = await browser.newPage();
@@ -198,11 +205,12 @@ try {
     await writeFile(join(dest, name + '.jpg'), Buffer.from(image, 'base64'));
     await writeFile(join(dest, name + '.json'), JSON.stringify(stats));
     for (const row of stats) {
-      assert.ok(row.alpha > 0.43 && row.alpha < 0.97 && row.contrast > 65, JSON.stringify(row));
+      if (!(row.alpha > 0.43 && row.alpha < 0.97 && row.contrast > 65)) failures.push({ name, ...row });
     }
     total += stats.length;
   }
   console.log(total, 'paintings checked');
+  assert.equal(failures.length, 0, JSON.stringify(failures.slice(0, 10)));
 } finally {
   await browser.close();
 }

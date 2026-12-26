@@ -14,10 +14,23 @@ import {
   placeLabel,
   sceneFor,
   type Place,
+  type Weather,
 } from '../server/place.mjs';
 import { paintPlace } from './placeArt';
 import { RequestArt, overlay, type Drawing, type Preview } from './Illustrator';
+import { WeatherChoice, weatherLabel } from './Weather';
+import { WeatherLookup } from './WeatherLookup';
 import './place.css';
+
+export function weatherOn(state: State, date: string): Weather {
+  const saved = state.landscapes[date];
+  if (saved?.weather || saved?.place) return saved.weather ?? 'auto';
+  // Don't borrow the sky of an earlier destination when another memo
+  // already supplies a different place for the day.
+  return (
+    state.entries.find((r) => !r.archived && r.date === date && (r.place || r.weather))?.weather ?? 'auto'
+  );
+}
 
 export function placeOn(state: State, date: string) {
   return (
@@ -31,10 +44,18 @@ export function seasonAt(state: State, date: string) {
   const place = placeOn(state, date);
   return place ? sceneFor(place, date).season : seasonOf(date);
 }
-const captions = (place: Place, date: string) => {
-  const spec = sceneFor(place, date);
+const captions = (place: Place | null, date: string, weather: Weather) => {
+  if (!place) return ['いつもの湖', weatherLabel(weather)].filter(Boolean).join(' ・ ');
+  const spec = sceneFor(place, date, weather);
   const { climate, phase, light } = spec;
-  return [climate === 'equatorial' ? '常緑' : phases[phase], motifName(spec), lights[light]].join(' ・ ');
+  return [
+    climate === 'equatorial' ? '常緑' : phases[phase],
+    motifName(spec),
+    lights[light],
+    weatherLabel(weather),
+  ]
+    .filter(Boolean)
+    .join(' ・ ');
 };
 
 // Limit large offscreen canvases when the reader browses many months or regions.
@@ -46,6 +67,7 @@ export function Artwork({
   picture,
   preview,
   fallback,
+  weather = 'auto',
 }: {
   place?: Place | null;
   date: string;
@@ -53,9 +75,10 @@ export function Artwork({
   picture?: string | null;
   preview?: Drawing;
   fallback?: Season;
+  weather?: Weather;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const spec = place && sceneFor(place, date);
+  const spec = place && sceneFor(place, date, weather);
   const key = JSON.stringify(spec);
   useLayoutEffect(() => {
     const target = ref.current;
@@ -81,7 +104,7 @@ export function Artwork({
       active = false;
     };
   }, [key, picture, preview]);
-  if (!place) return <Seasons className={className} season={fallback || seasonOf(date)} />;
+  if (!place) return <Seasons weather={weather} className={className} season={fallback || seasonOf(date)} />;
   return (
     <canvas
       className={className}
@@ -89,19 +112,27 @@ export function Artwork({
       width={1200}
       height={480}
       role="img"
-      aria-label={placeLabel(place) + '　' + captions(place, date)}
+      aria-label={placeLabel(place) + '　' + captions(place, date, weather)}
     />
   );
 }
 
 export function PlaceHero({ state, date, edit }: { state: State; date: string; edit: () => void }) {
   const place = placeOn(state, date);
+  const weather = weatherOn(state, date);
   return (
     <button className="landscape place-hero" aria-label="この日の風景" onClick={edit}>
-      <Artwork className="place-plate" picture={state.landscapes[date]?.picture} place={place} date={date} />
+      <Artwork
+        className="place-plate"
+        picture={state.landscapes[date]?.picture}
+        weather={weather}
+        place={place}
+        date={date}
+      />
       <span>
-        <MapPin size={13} />
-        <span>{place ? placeLabel(place) : '場所を選ぶ'}</span>
+        {place && <MapPin size={13} />}
+        {place ? <span>{placeLabel(place)}</span> : !weatherLabel(weather) && <span>場所と天気を選ぶ</span>}
+        {weatherLabel(weather) && <span className="sky-note">{weatherLabel(weather)}</span>}
       </span>
     </button>
   );
@@ -211,20 +242,37 @@ export function MemoPlace({
   place,
   date,
   set,
+  weather = 'auto',
+  choose,
+  demo,
 }: {
   place?: Place | null;
   date: string;
   set: (place: Place | null) => void;
+  weather?: Weather;
+  choose: (value: Weather) => void;
+  demo: boolean;
 }) {
+  const label = [place && placeLabel(place), weatherLabel(weather)].filter(Boolean).join(' ・ ');
   return (
     <details className="memo-place">
       <summary>
         <MapPin size={15} />
-        {place ? placeLabel(place) : 'この記録に場所を添える'}
+        {label || 'この記録に場所や天気を添える'}
       </summary>
-      {place && date && <Artwork className="memo-art" date={date} place={place} />}
+      {date && label && <Artwork className="memo-art" date={date} place={place} weather={weather} />}
+      <WeatherChoice value={weather} choose={choose} />
+      {date && (
+        <WeatherLookup
+          key={[date, place?.country, place?.region].join('/')}
+          demo={demo}
+          date={date}
+          country={place?.country}
+          choose={choose}
+        />
+      )}
       <PlaceFields place={place || null} onChange={set} />
-      <p className="hint">場所はこの記録と一緒に保存されます。作業の質問や書き出しには含めません。</p>
+      <p className="hint">場所と天気はこの記録に残ります。作業の質問や書き出しには含めません。</p>
     </details>
   );
 }
@@ -243,6 +291,7 @@ export function PlaceDialog({
 }) {
   const slot = home ? 'home' : date;
   const original = state.landscapes[slot];
+  const [weather, choose] = useState<Weather>(home ? 'auto' : weatherOn(state, date));
   const [place, setPlace] = useState<Place | null>(original?.place ?? (home ? null : placeOn(state, date)));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -261,6 +310,7 @@ export function PlaceDialog({
         date,
         place,
         hint,
+        weather,
         full,
         confirm: true,
       });
@@ -272,7 +322,7 @@ export function PlaceDialog({
       setDrawing(false);
     }
   }
-  async function save(value: Place | null) {
+  async function save(value: Place | null, remove = false) {
     setBusy(true);
     setError('');
     try {
@@ -280,6 +330,7 @@ export function PlaceDialog({
         slot,
         demo: state.demo,
         place: value,
+        weather: remove || home ? undefined : weather,
         pictureId: value ? picture : null,
         token: value ? preview?.token : undefined,
         revision: original?.revision ?? 0,
@@ -301,12 +352,13 @@ export function PlaceDialog({
           <Artwork
             date={date}
             place={place}
+            weather={weather}
             picture={picture}
             preview={preview?.art}
             className="place-plate"
           />
           <div>
-            <span>{place ? captions(place, date) : 'いつもの湖'}</span>
+            <span>{captions(place, date, weather)}</span>
             {preview || picture ? (
               <button
                 className="text-btn"
@@ -335,11 +387,23 @@ export function PlaceDialog({
             <p role="status" className="hint">
               {preview
                 ? 'まだ保存していません。15分以内に「この日に残す」で保存できます。'
-                : '場所や構図は、標準の絵に戻すと変更できます。'}
+                : '場所や天気は、標準の絵に戻すと変更できます。'}
             </p>
           </div>
         ) : (
-          <div inert={locked}>
+          <div inert={locked} className="landscape-options">
+            {!home && (
+              <>
+                <WeatherChoice value={weather} choose={choose} />
+                <WeatherLookup
+                  key={[date, place?.country, place?.region].join('/')}
+                  demo={state.demo}
+                  date={date}
+                  country={place?.country}
+                  choose={choose}
+                />
+              </>
+            )}
             <PlaceFields place={place} onChange={setPlace} />
           </div>
         )}
@@ -348,7 +412,7 @@ export function PlaceDialog({
             state={state}
             date={date}
             place={place}
-            caption={captions(place, date)}
+            caption={captions(place, date, weather)}
             busy={locked}
             draw={draw}
           />
@@ -365,7 +429,7 @@ export function PlaceDialog({
           {state.demo && 'サンプルに保存します。'}
           {home
             ? '場所を指定していない日の風景になります。端末の位置情報は取得しません。'
-            : 'この日だけの風景です。普段の風景は「設定」の「住んでいる場所」で選べます。'}
+            : '天気はこの日だけに残ります。おまかせでは季節に合わせて描きます。'}
         </p>
         {error && (
           <div className="error" role="alert">
@@ -374,8 +438,8 @@ export function PlaceDialog({
         )}
       </div>
       <div className="dialog-foot">
-        {original?.place && (
-          <button className="text-btn" disabled={locked} onClick={() => save(null)}>
+        {(original?.place || original?.weather) && (
+          <button className="text-btn" disabled={locked} onClick={() => save(null, true)}>
             {original?.picture ? '絵と場所を外す' : '指定を外す'}
           </button>
         )}
@@ -383,7 +447,11 @@ export function PlaceDialog({
         <button className="btn" disabled={busy} onClick={close}>
           {drawing ? '閉じる' : 'キャンセル'}
         </button>
-        <button className="btn dark t-press" disabled={locked || !place} onClick={() => save(place)}>
+        <button
+          className="btn dark t-press"
+          disabled={locked || (!place && weather === 'auto' && (home || weatherOn(state, date) === 'auto'))}
+          onClick={() => save(place)}
+        >
           {home ? '普段の風景にする' : 'この日に残す'}
         </button>
       </div>

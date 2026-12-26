@@ -2,6 +2,7 @@
 // landmarks and foreground. Coordinates are in points on a 600 × 240 sheet.
 import type { Brush, Point, Paint } from './brush';
 import type { sceneFor } from '../server/place.mjs';
+import { weatherWash } from './weatherArt';
 import { paintInland } from './inlandArt';
 import { paintTown } from './townArt';
 import { paintShore } from './shoreArt';
@@ -88,6 +89,7 @@ export function paintPlace({
   relief,
   layout,
   month,
+  weather = 'auto',
   snow: snowCover,
   rain,
   climate,
@@ -100,6 +102,7 @@ export function paintPlace({
   c.scale(scale, scale);
   c.lineCap = 'round';
   c.lineJoin = 'round';
+  const air = weatherWash(c, weather, seed, light);
   const snowy = snowCover;
   const tropical = biome === 'tropical';
   const evergreen = tropical || climate === 'equatorial';
@@ -269,8 +272,19 @@ export function paintPlace({
     ellipse(x, y, r, g);
   }
   function wash() {
+    if (air.overcast) return air.sky();
     // Separate weather from terrain. Winter light falls lower on the ridge.
-    const zenith = night ? '#132347' : sunset ? '#7b749b' : dawn ? '#7aadc7' : rain ? '#6c8d9f' : p.sky;
+    const zenith = night
+      ? '#132347'
+      : sunset
+        ? '#7b749b'
+        : dawn
+          ? '#7aadc7'
+          : rain
+            ? '#6c8d9f'
+            : weather === 'clear'
+              ? '#419ace'
+              : p.sky;
     const middle = night
       ? '#445785'
       : sunset
@@ -299,7 +313,7 @@ export function paintPlace({
       glow(sun, sy, r * 1.3, night ? '#fffffe6b' : '#fff9d2a3');
     }
     const cloud = night ? '#696c8b' : sunset ? '#ffdbad' : dawn ? '#fff3df' : '#fffcf2';
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < (weather === 'clear' ? 2 : 8); i++) {
       const x = between(38, 572),
         y = between(39, 117),
         radius = between(20, 86);
@@ -762,7 +776,10 @@ export function paintPlace({
         between(0.18, 1.22),
       );
     }
-    for (let i = 0; i < (rain ? 12 : 98); i++) {
+    // Keep the original number of brush strokes in the terrain random stream,
+    // even when there is no visible sun and the highlights are transparent.
+    const wetSeason = phase === 'wet' && climate !== 'equatorial';
+    for (let i = 0; i < (wetSeason ? 12 : 98); i++) {
       const x = sun + drift(33),
         v = between(y, 220);
       stroke(
@@ -770,10 +787,11 @@ export function paintPlace({
         v,
         x + between(2, 16),
         v + drift(0.44),
-        sunset ? '#ffefa1ba' : '#fffbeaab',
+        air.overcast ? 'transparent' : sunset ? '#ffefa1ba' : '#fffbeaab',
         between(0.24, 1.9),
       );
     }
+    air.water(y);
   }
   function sail(x: number, y: number, s: number) {
     c.save();
@@ -984,7 +1002,7 @@ export function paintPlace({
         }
       }
     }
-    if (snowy || rain) {
+    if (weather === 'auto' && (snowy || rain)) {
       for (let i = 0; i < (rain ? 210 : 158); i++) {
         const x = random() * 600,
           y = random() * 230;
@@ -1101,10 +1119,12 @@ export function paintPlace({
     }
     ridge(flat ? 144 : 138, flat ? 4 : between(11, 20), p.near);
   }
+  if (!waterScene) air.mist();
   layer(3);
   if (waterScene) paintShore(b, beacon);
   else if (scene === 'city' || scene === 'river') paintTown(b);
   else paintInland(b);
+  if (waterScene) air.mist();
   layer(5);
   closeup();
 
@@ -1124,6 +1144,7 @@ export function paintPlace({
       grad(84, 222, sunset ? '#f286521b' : '#fff4da23', sunset ? '#87506645' : '#8cacbc32'),
     );
   }
+  air.finish();
   // Fine paper tooth, pooled pigment, dusk glaze and a dry-brush margin.
   layer(6);
   const pixels = c.getImageData(0, 0, canvas.width, canvas.height);
@@ -1151,9 +1172,9 @@ export function paintPlace({
         g = rgba[pos + 1],
         blue = rgba[pos + 2];
       const grainValue = drift(9) + drift(5) + grain + 2.5 * Math.sin(x * 0.94 + Math.sin(y * 0.6));
-      const glaze = night
-        ? Math.min(1, Math.max(0, (y - 37) / 76)) * (red > 225 && g >= 155 && blue < 142 ? 0.09 : 1)
-        : 0;
+      const lit =
+        (red > 225 && g >= 155 && blue < 142) || (air.overcast && red > 195 && g > 201 && blue > 223);
+      const glaze = night ? Math.min(1, Math.max(0, (y - 37) / 76)) * (lit ? 0.09 : 1) : 0;
       rgba[pos] = red * (1 - glaze * 0.54) + (sunset ? 9 : 0) + grainValue;
       rgba[pos + 1] = g * (1 - glaze * 0.41) + grainValue;
       rgba[pos + 2] = blue * (1 - glaze * blueShadow) + (night ? 22 * glaze : sunset ? -8 : 0) + grainValue;

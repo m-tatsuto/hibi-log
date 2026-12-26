@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, ChevronLeft, ChevronRight, Sparkles, X } from 'lucide-react';
 import { api, dateLabel, type State, type RecordHead } from './common';
 import type { Season } from './season';
-import { Artwork, placeOn, seasonAt } from './Place';
+import { Artwork, placeOn, seasonAt, weatherOn } from './Place';
 import { sceneFor, phases } from '../server/place.mjs';
 import { chapterDays, seasonNames } from './chapters';
 import './yearbook.css';
@@ -160,6 +160,7 @@ export function Yearbook({
               <Artwork
                 className="book-portrait"
                 date={cover.date}
+                weather={weatherOn(state, cover.date)}
                 picture={state.landscapes[cover.date]?.picture}
                 place={cover.place}
               />
@@ -199,6 +200,7 @@ export function Yearbook({
                       <Artwork
                         className="book-art"
                         date={date}
+                        weather={weatherOn(state, date)}
                         picture={state.landscapes[date]?.picture}
                         place={place}
                         fallback={season}
@@ -227,6 +229,7 @@ export function Yearbook({
             <Artwork
               className="book-art"
               date={end.date}
+              weather={weatherOn(state, end.date)}
               picture={state.landscapes[end.date]?.picture}
               place={end.place}
             />

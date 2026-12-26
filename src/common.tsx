@@ -1,4 +1,4 @@
-import type { Place } from '../server/place.mjs';
+import type { Place, Weather } from '../server/place.mjs';
 import { Check, CircleDashed, Pause, PenLine, Bot } from 'lucide-react';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { X } from 'lucide-react';
@@ -7,6 +7,7 @@ export const statuses = { done: '完了', doing: '進行中', waiting: '保留' 
 export type Status = keyof typeof statuses;
 export type Draft = {
   place?: Place | null;
+  weather?: Weather;
   date: string;
   time: string;
   project: string;
@@ -25,7 +26,7 @@ export type Draft = {
 export type RecordHead = Omit<Draft, 'details' | 'logs'> & { id: string; revision: number; demo: boolean };
 export type Entry = RecordHead & Draft;
 export type DayPage = { title: string; note: string; revision: number };
-export type Landscape = { picture?: string | null; place: Place | null; revision: number };
+export type Landscape = { weather?: Weather; picture?: string | null; place: Place | null; revision: number };
 export type State = {
   artist: string;
   artists: { id: string; name: string; available: boolean }[];

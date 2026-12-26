@@ -78,12 +78,14 @@ test('link, explicit confirmation, minimal input, draft expiry boundaries and lo
   assert.equal(store.illustrator(), 'codex');
   await post('artist', { demo: false, id: 'claude' });
   await post('illustrate', request, 409);
-  const claude = { ...request, artist: 'claude', full: true };
+  const claude = { ...request, artist: 'claude', full: true, weather: 'storm' };
   const next = await post('illustrate', claude);
   assert.deepEqual(next.art, art);
   const last = (await calls()).at(-1);
   assert.ok(last.args.includes('--safe-mode'));
   assert.match(last.prompt, /一枚の風景/);
+  assert.match(last.prompt, /雷雨/);
+  assert.doesNotMatch(last.prompt, /秘密の桟橋|2025-12-01/);
   await post('illustrate', { ...claude, hint: 'invalid-drawing' }, 400);
   await post('artist', { demo: false, id: '' });
   assert.deepEqual(store.picture(painted.picture), art);

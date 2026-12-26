@@ -1,0 +1,107 @@
+.sky-choices {
+  display: grid;
+  grid-template-columns: minmax(52px, 1.36fr) repeat(6, minmax(0, 1fr));
+  gap: 4px;
+}
+.sky-choices button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  gap: 4px;
+  padding: 8px 0 6px;
+  background: #faf9f5;
+  color: #60665c;
+  font-size: 12px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+}
+.sky-choices button:hover {
+  background: #f0f2ea;
+}
+.sky-choices button[aria-pressed='true'] {
+  background: #eaf0e6;
+  color: #39563e;
+  font-weight: 600;
+  border-color: #9faf99;
+}
+.sky-choices button:nth-child(2) svg {
+  color: #b76926;
+}
+.sky-choices button:nth-child(4) svg,
+.sky-choices button:nth-child(5) svg {
+  color: #4e7691;
+}
+.sky-choices button:nth-child(7) svg {
+  color: #77637c;
+}
+.sky-lookup {
+  font-size: 13px;
+  color: #526150;
+  line-height: 1.65;
+}
+.sky-lookup > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 9px;
+  margin-top: 9px;
+}
+.sky-lookup .hint {
+  margin: 0;
+}
+.sky-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.sky-lookup .btn {
+  flex: none;
+  justify-self: start;
+  font-size: 13px;
+}
+.sky-row input,
+.sky-lookup select {
+  min-width: 0;
+  width: 100%;
+  text-overflow: ellipsis;
+}
+.sky-result {
+  background: #f4f6ef;
+  border-radius: 9px;
+  padding: 12px;
+  display: grid;
+  gap: 8px;
+}
+.sky-credit a {
+  text-underline-offset: 2px;
+  color: #45624b;
+}
+.memo-place .sky-choices {
+  margin-top: 10px;
+}
+.memo-place .sky-lookup {
+  margin: 8px 0;
+}
+.memo-place .sky-lookup .hint {
+  margin-top: 0;
+}
+.place-hero .sky-note {
+  flex: none;
+  font-weight: 500;
+  color: #4b6352;
+}
+@media (max-width: 420px) {
+  .sky-choices {
+    gap: 2px;
+  }
+  .sky-choices button {
+    font-size: 11px;
+    letter-spacing: 0;
+  }
+}
+.landscape-options {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
