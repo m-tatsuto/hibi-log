@@ -41,6 +41,7 @@ import {
   type State,
   type Status,
 } from './common';
+import { DayHeading, DayEditor } from './DayPage';
 import { BookmarkButton, Detail, Editor, Importer, Settings } from './Records';
 import { AskBar, AskDialog, type AskContext } from './Ask';
 import { Landscape } from './Landscape';
@@ -53,16 +54,18 @@ const nav = [
   ['all', Layers3, 'すべての記録'],
   ['saved', Bookmark, 'ブックマーク'],
 ] as const;
-type Modal = 'new' | 'import' | 'settings' | 'search' | null;
+type Modal = 'name' | 'new' | 'import' | 'settings' | 'search' | null;
 
 function Calendar({
   selected,
   choose,
   records,
+  pages,
 }: {
   selected: string;
   choose: (d: string) => void;
   records: RecordHead[];
+  pages: State['days'];
 }) {
   const [month, setMonth] = useState(selected.slice(0, 7));
   useEffect(() => setMonth(selected.slice(0, 7)), [selected]);
@@ -100,7 +103,7 @@ function Calendar({
         {Array.from({ length: Math.ceil((start + days) / 7) * 7 }, (_, i) => {
           const code = day(new Date(year, num, i - start + 1));
           const outside = i < start || i >= start + days,
-            hasLogs = active.has(code);
+            hasLogs = active.has(code) || !!pages[code]?.title;
           return (
             <button
               className={
@@ -112,6 +115,7 @@ function Calendar({
               }
               key={code}
               aria-label={code + (hasLogs ? ' 記録あり' : '')}
+              title={pages[code]?.title || undefined}
               aria-current={code === selected ? 'date' : undefined}
               onClick={() => choose(code)}
             >
@@ -357,7 +361,7 @@ function App() {
             ))}
           </nav>
           <div className="rule" />
-          <Calendar selected={selected} choose={chooseDay} records={available} />
+          <Calendar selected={selected} choose={chooseDay} records={available} pages={state.days} />
           <div className="rule" />
           <div className="projects">
             <h3>プロジェクト</h3>
@@ -484,6 +488,9 @@ function App() {
             </div>
             <Landscape />
           </section>
+          {page === 'day' && selected <= today && (
+            <DayHeading page={state.days[selected]} edit={() => setModal('name')} />
+          )}
           <div className="timeline-head">
             <h2>{page === 'day' ? 'タイムライン' : '記録一覧'}</h2>
             <span className="quantity">{visible.length}件</span>
@@ -639,6 +646,19 @@ function App() {
           )}
         </div>
       </main>
+      {modal === 'name' && (
+        <DayEditor
+          page={state.days[selected]}
+          date={selected}
+          demo={demo}
+          hasRecords={base.length > 0}
+          close={() => setModal(null)}
+          saved={(updated) => {
+            setState({ ...state, days: { ...state.days, [selected]: updated } });
+            setModal(null);
+          }}
+        />
+      )}
       {modal === 'new' && (
         <Editor
           initial={{ ...newDraft(draftDate), project: page === 'project' ? project : '' }}

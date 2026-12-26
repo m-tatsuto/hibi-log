@@ -1,0 +1,44 @@
+.day-heading {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 5px 20px;
+  margin: -8px 0 22px;
+}
+.day-heading button {
+  font-size: 13px;
+  color: var(--sub);
+  text-align: left;
+  padding: 5px 0;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.day-heading button:hover {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.day-heading .written {
+  font-family: 'Hiragino Mincho ProN', 'Yu Mincho', serif;
+  color: #4d5446;
+  line-height: 1.7;
+  letter-spacing: 0.03em;
+}
+.day-heading .day-title {
+  font-size: clamp(18px, 2vw, 23px);
+  font-weight: 600;
+}
+.day-heading svg {
+  color: #8b876d;
+  flex-shrink: 0;
+}
+.day-proposal {
+  background: var(--paper);
+  padding: 16px;
+  border-radius: 8px;
+}
+.day-proposal p + p {
+  font-size: 17px;
+  line-height: 1.7;
+  margin: 7px 0 12px;
+}

@@ -68,6 +68,10 @@ export function openStore(path = process.env.HIBI_DB || defaultPath) {
       id TEXT PRIMARY KEY, demo INTEGER NOT NULL, revision INTEGER NOT NULL DEFAULT 1, entry TEXT NOT NULL
     );
     CREATE UNIQUE INDEX IF NOT EXISTS origin ON journal(json_extract(entry,'$.sourceId')) WHERE json_extract(entry,'$.sourceId') != '';
+    CREATE TABLE IF NOT EXISTS days (
+      demo INTEGER NOT NULL, date TEXT NOT NULL, title TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '',
+      revision INTEGER NOT NULL, PRIMARY KEY(demo,date)
+    );
     CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value INTEGER NOT NULL);`);
   const transaction = (action) => {
     db.exec('BEGIN IMMEDIATE');
@@ -149,5 +153,26 @@ export function openStore(path = process.env.HIBI_DB || defaultPath) {
       .all(Number(demo), ...(keyword ? [keyword] : []));
     return rows.map(({ id, revision, entry }) => ({ id, revision, demo, ...JSON.parse(entry) }));
   }
-  return { get, list, isDemo, useDemo, create, imported, continued, update, close: () => db.close() };
+  function days(demo = isDemo()) {
+    const rows = db.prepare('SELECT date, title, revision FROM days WHERE demo=?').all(Number(demo));
+    return Object.fromEntries(rows.map(({ date, ...fields }) => [date, fields]));
+  }
+  function saveDay({ demo, date, title, revision }) {
+    checkDate(date);
+    if (typeof date !== 'string' || typeof title !== 'string' || title.length > 60 || /[\r\n\0]/u.test(title))
+      throw new InputError('一日の名前は60文字以内の一行で入力してください。');
+    return transaction(() => {
+      if (demo !== isDemo()) throw new InputError('表示が切り替わりました。画面を更新してください。', 409);
+      const scope = Number(demo);
+      const current = db.prepare('SELECT revision FROM days WHERE demo=? AND date=?').get(scope, date);
+      if (revision !== (current?.revision ?? 0))
+        throw new InputError('別の画面で更新されています。再読み込みしてから編集してください。', 409);
+      // Preserve the revision even when cleared, so an old tab cannot restore an erased name.
+      db.prepare(`INSERT INTO days (demo,date,title,revision) VALUES(?,?,?,1)
+        ON CONFLICT(demo,date) DO UPDATE SET title=excluded.title, revision=revision+1`)
+        .run(scope, date, title.trim());
+      return { title: title.trim(), revision: revision + 1 };
+    });
+  }
+  return { get, list, days, saveDay, isDemo, useDemo, create, imported, continued, update, close: () => db.close() };
 }
