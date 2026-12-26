@@ -154,24 +154,27 @@ export function openStore(path = process.env.HIBI_DB || defaultPath) {
     return rows.map(({ id, revision, entry }) => ({ id, revision, demo, ...JSON.parse(entry) }));
   }
   function days(demo = isDemo()) {
-    const rows = db.prepare('SELECT date, title, revision FROM days WHERE demo=?').all(Number(demo));
+    const rows = db.prepare('SELECT date, title, note, revision FROM days WHERE demo=?').all(Number(demo));
     return Object.fromEntries(rows.map(({ date, ...fields }) => [date, fields]));
   }
-  function saveDay({ demo, date, title, revision }) {
+  function saveDay({ demo, date, title, note, revision }) {
     checkDate(date);
     if (typeof date !== 'string' || typeof title !== 'string' || title.length > 60 || /[\r\n\0]/u.test(title))
       throw new InputError('一日の名前は60文字以内の一行で入力してください。');
+    if (note !== undefined && (typeof note !== 'string' || note.length > 200 || /[\r\n\0]/u.test(note)))
+      throw new InputError('ひとことは200文字以内の一行で入力してください。');
     return transaction(() => {
       if (demo !== isDemo()) throw new InputError('表示が切り替わりました。画面を更新してください。', 409);
       const scope = Number(demo);
-      const current = db.prepare('SELECT revision FROM days WHERE demo=? AND date=?').get(scope, date);
+      const current = db.prepare('SELECT revision, note FROM days WHERE demo=? AND date=?').get(scope, date);
       if (revision !== (current?.revision ?? 0))
         throw new InputError('別の画面で更新されています。再読み込みしてから編集してください。', 409);
       // Preserve the revision even when cleared, so an old tab cannot restore an erased name.
-      db.prepare(`INSERT INTO days (demo,date,title,revision) VALUES(?,?,?,1)
-        ON CONFLICT(demo,date) DO UPDATE SET title=excluded.title, revision=revision+1`)
-        .run(scope, date, title.trim());
-      return { title: title.trim(), revision: revision + 1 };
+      const text = note?.trim() ?? current?.note ?? '';
+      db.prepare(`INSERT INTO days (demo,date,title,note,revision) VALUES(?,?,?,?,1)
+        ON CONFLICT(demo,date) DO UPDATE SET title=excluded.title, note=excluded.note, revision=revision+1`)
+        .run(scope, date, title.trim(), text);
+      return { title: title.trim(), note: text, revision: revision + 1 };
     });
   }
   return { get, list, days, saveDay, isDemo, useDemo, create, imported, continued, update, close: () => db.close() };

@@ -618,7 +618,7 @@ export function Settings({
         <div>
           <h4>表示する記録</h4>
           <p className="hint">
-            サンプルと自分の記録は別々に保存されます。新しい記録は常に自分の記録に追加されます。
+            サンプルと自分の記録は別々に保存されます。新しい作業は自分の記録に、一日の名前とひとことは表示中の日記に保存されます。
           </p>
         </div>
         <button className="setting-row" onClick={toggle}>
@@ -657,10 +657,10 @@ export function Settings({
         {status && <span className="hint">{status}</span>}
         <button
           className="setting-row"
-          disabled={!ids.length}
+          disabled={!ids.length && !Object.values(state.days).some((d) => d.title || d.note)}
           onClick={async () => {
             try {
-              download(await api<string>('export', { ids }), '日々ログ-' + day() + '.md');
+              download(await api<string>('export-all', { demo: state.demo }), '日々ログ-' + day() + '.md');
               notice('Markdownを書き出しました');
             } catch (e) {
               notice((e as Error).message);
@@ -670,7 +670,7 @@ export function Settings({
           <Download size={17} />
           {state.demo ? 'サンプル' : '自分の記録'}をすべて書き出す（{ids.length}件）
         </button>
-        <p className="hint">書き出しには詳細とログを含みます。アーカイブは含まれません。</p>
+        <p className="hint">書き出しには一日の名前、ひとこと、作業の詳細とログを含みます。アーカイブは含まれません。</p>
       </div>
     </Dialog>
   );
