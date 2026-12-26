@@ -1,29 +1,12 @@
 // A miniature landscape painted in four passes: sky, distant relief, local
 // landmarks and foreground. Coordinates are in points on a 600 × 240 sheet.
-type Scene =
-  | 'coast'
-  | 'island'
-  | 'mountain'
-  | 'forest'
-  | 'city'
-  | 'village'
-  | 'desert'
-  | 'savanna'
-  | 'river'
-  | 'polar'
-  | 'fields'
-  | 'lake';
-type Phase = 'spring' | 'summer' | 'autumn' | 'winter' | 'wet' | 'dry';
-type PlaceArt = {
-  scene: Scene;
-  phase: Phase;
-  seed: number;
-  country?: string;
-  region?: string;
-  light: 'morning' | 'day' | 'sunset' | 'night';
-};
-type Point = [number, number];
-type Paint = string | CanvasGradient;
+import type { Brush, Point, Paint } from './brush';
+import type { sceneFor } from '../server/place.mjs';
+import { paintInland } from './inlandArt';
+import { paintTown } from './townArt';
+import { paintShore } from './shoreArt';
+
+type PlaceArt = ReturnType<typeof sceneFor>;
 
 const colors = {
   spring: {
@@ -99,8 +82,15 @@ export function paintPlace({
   phase,
   seed,
   light,
-  country = '',
-  region = '',
+  country,
+  region,
+  biome,
+  relief,
+  layout,
+  month,
+  snow: snowCover,
+  rain,
+  climate,
 }: PlaceArt): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   const scale = 2;
@@ -110,10 +100,58 @@ export function paintPlace({
   c.scale(scale, scale);
   c.lineCap = 'round';
   c.lineJoin = 'round';
-  const p = colors[phase];
+  const snowy = snowCover;
+  const tropical = biome === 'tropical';
+  const evergreen = tropical || climate === 'equatorial';
+  const p = { ...colors[phase] };
+  const blossom = ['JP', 'CN', 'KR', 'TW'].includes(country) && !tropical && phase === 'spring';
+  if (phase === 'spring' && !blossom) {
+    p.leaf = ['#385938', '#739347', '#9db750', '#bdd669', '#f0edbd'];
+  }
+  if (phase === 'winter' && !snowy)
+    Object.assign(p, {
+      grass: '#baa67b',
+      near: '#697f78',
+      leaf: ['#5a5141', '#887256', '#9a8764', '#bfaa78', '#dcc5a3'],
+    });
+  if (climate === 'equatorial')
+    Object.assign(p, {
+      sky: '#409fc1',
+      haze: '#d5eddb',
+      near: '#2f726b',
+      water: '#28878e',
+      grass: '#7fb65c',
+    });
+  if (biome === 'mild' && phase === 'winter')
+    Object.assign(p, { grass: '#91a065', leaf: ['#344d44', '#477258', '#637c57', '#8e9f5f', '#c4c67a'] });
+  if (scene === 'polar')
+    Object.assign(p, {
+      far: '#7195b0',
+      near: '#536e92',
+      dark: '#243f60',
+      water: '#315783',
+      grass: '#f2f9fb',
+    });
+  if ((biome === 'arid' || scene === 'desert') && !(country === 'JP' && region === '31'))
+    Object.assign(p, {
+      far: '#cd9270',
+      near: '#a26d54',
+      grass: '#dca968',
+      dark: '#573e35',
+      leaf: ['#53522b', '#71632f', '#9d9348', '#c2b964', '#dfd797'],
+    });
+  if (scene === 'island' || scene === 'coast' || scene === 'lake') {
+    p.water = tropical
+      ? '#269d9b'
+      : biome === 'boreal'
+        ? '#416e84'
+        : phase === 'autumn'
+          ? '#527f83'
+          : p.water;
+  }
   const eaves = ['JP', 'CN', 'TW', 'KR'].includes(country);
   const north = ['NO', 'SE', 'IS', 'FI', 'CA', 'DK', 'GL', 'RU', 'SJ', 'AX'].includes(country);
-  const pacific = ['AU', 'NZ', 'FJ', 'VU', 'NC', 'PG', 'TO', 'WS'].includes(country);
+
   const sand = [
     'DZ',
     'TN',
@@ -132,14 +170,10 @@ export function paintPlace({
     'OM',
     'KW',
   ].includes(country);
-  const tokyo = country === 'JP' && (!region || /東京|Tokyo|13/i.test(region));
-  const evergreen = phase === 'dry' || phase === 'wet';
 
   const night = light === 'night',
     sunset = light === 'sunset',
     dawn = light === 'morning';
-  const snowy = phase === 'winter' && !['desert', 'coast', 'island', 'savanna'].includes(scene);
-  const tropical = phase === 'wet' || phase === 'dry' || scene === 'island';
   // Re-seed each layer separately. A change in the leaves or weather
   // should never move a coastline or change the shape of a house.
   let state = 0;
@@ -173,7 +207,7 @@ export function paintPlace({
     c.translate(600, 0);
     c.scale(-1, 1);
   }
-  const anchor = between(359, 454),
+  const anchor = [386, 416, 342, 407][layout] + drift(21),
     sun = between(164, 277);
   const edge = sunset ? '#ffbd83' : night ? '#9e8fa8' : dawn ? '#ffcfac' : p.haze;
   function grad(a: number, b: number, ...hues: string[]) {
@@ -235,36 +269,41 @@ export function paintPlace({
     ellipse(x, y, r, g);
   }
   function wash() {
-    const zenith = night ? '#16284c' : sunset ? '#786491' : dawn ? '#91bac9' : p.sky;
+    // Separate weather from terrain. Winter light falls lower on the ridge.
+    const zenith = night ? '#132347' : sunset ? '#7b749b' : dawn ? '#7aadc7' : rain ? '#6c8d9f' : p.sky;
     const middle = night
-      ? '#354b7b'
+      ? '#445785'
       : sunset
-        ? '#f27756'
+        ? '#e7755d'
         : dawn
-          ? '#ffd1bd'
+          ? '#ffd4bd'
           : scene === 'desert'
-            ? '#f9c992'
-            : edge;
-    box(0, 0, 600, 240, grad(8, 144, zenith, middle, edge));
+            ? '#f9cf9a'
+            : p.haze;
+    box(0, 0, 600, 240, grad(0, 153, zenith, middle, edge));
     if (night) {
-      for (let i = 0; i < 144; i++) ellipse(random() * 600, random() * 112, between(0.16, 1), '#fff4d8dc');
-      if (scene === 'polar') {
+      for (let i = 0; i < 125; i++) ellipse(random() * 600, random() * 116, between(0.14, 0.87), '#fff8dcca');
+      if (scene === 'polar' && layout !== 3) {
         for (let x = 0; x < 600; x++) {
-          const y = 75 + 12 * Math.cos(x * 0.045) + 15 * Math.sin(x * 0.024);
-          box(x, y - 74, 1, 74, grad(y - 74, y, '#6afaab00', '#55fbdb24', '#76ffce90'));
+          const y = 68 + 11 * Math.cos(x * 0.044) + 16 * Math.sin(x * 0.025);
+          box(x, y - 69, 1.1, 69, grad(y - 69, y, '#79dbbb00', '#78fddb1b', '#76ffce5e'));
         }
       }
     }
-    const sy = (night ? 62 : sunset ? 98 : dawn ? 86 : 68) + drift(9),
-      r = between(18, 30);
-    glow(sun, sy, r * 4.5, night ? '#a6ccf648' : '#ffcb7cbf');
-    ellipse(sun, sy, r, night ? '#fff8dc' : dawn ? '#ff9764' : sunset ? '#fff5bc' : p.sun);
+    layer(19 + month);
+    const sy = (night ? 51 : sunset ? 93 : dawn ? 82 : phase === 'winter' ? 70 : 52) + drift(6);
+    const r = between(13, 18) * (sunset ? 1.36 : 1);
+    if (!rain) {
+      glow(sun, sy, r * 5.7, night ? '#a6ccf648' : dawn ? '#ffd6a6ea' : '#ffda8faf');
+      ellipse(sun, sy, r, night ? '#fff8dc' : dawn ? '#ff9764' : sunset ? '#fff5bc' : p.sun);
+      glow(sun, sy, r * 1.3, night ? '#fffffe6b' : '#fff9d2a3');
+    }
     const cloud = night ? '#696c8b' : sunset ? '#ffdbad' : dawn ? '#fff3df' : '#fffcf2';
     for (let i = 0; i < 8; i++) {
       const x = between(38, 572),
         y = between(39, 117),
         radius = between(20, 86);
-      const thick = phase === 'wet' ? 21 : phase === 'summer' ? 14 : 7;
+      const thick = rain ? 22 : phase === 'summer' ? 15 : 8;
       for (let j = 0; j < 48; j++) {
         const dx = drift(1),
           h = thick * (1 - dx * dx);
@@ -286,8 +325,8 @@ export function paintPlace({
           random() * 1.6,
         );
     }
-    if (!night && scene !== 'polar') {
-      const x = between(245, 310),
+    if (!night && !rain && scene !== 'polar' && layout !== 2) {
+      const x = between(278, 315),
         y = between(46, 71);
       for (let i = 0; i < 6; i++) {
         const dx = x + (i - 2) * 14,
@@ -303,8 +342,7 @@ export function paintPlace({
       }
     }
   }
-  // Paint a band and keep the rough edge, so the pen hatching follows
-  // the contour. Multiple bands recede into the same horizon wash.
+  // Broken washes follow the ridge. Clip pigment to the same silhouette.
   function band(
     points: Point[],
     hue: Paint,
@@ -320,20 +358,29 @@ export function paintPlace({
     shape([...line, [end, bottom], [start, bottom]], hue);
     c.clip();
     for (const [x, y] of line) {
-      const len = between(6, 52);
-      stroke(
-        x,
-        y,
-        x - len * 0.85,
-        y + len * random(),
-        (random() < 0.5 ? accent : shadow) + '33',
-        between(0.4, 3),
+      const d = Math.max(1, bottom - y);
+      const length = between(3, 18);
+      const v = y + random() * d;
+      ellipse(
+        x + drift(3),
+        v,
+        length,
+        random() > 0.46 ? accent + '1c' : shadow + '1e',
+        between(0.35, Math.min(d, 5)),
+        drift(0.19),
       );
-      stroke(x, y, x + len * 0.32, y + len * 0.47, shadow + '32', between(0.3, 1.5));
-      ellipse(x + drift(4), between(y, bottom), between(1, 6), accent + '28', between(0.3, 1.6));
+      stroke(
+        x - length * 0.6,
+        y + 1,
+        x + length * 0.45,
+        y + between(1, 4),
+        accent + '35',
+        between(0.28, 1.2),
+      );
+      stroke(x, v, x + length, v + drift(2), shadow + '22', between(0.34, 1.3));
     }
     c.restore();
-    shape(line, '', shadow + 'b8', 0.54);
+    shape(line, '', shadow + '75', 0.52);
     return line;
   }
   function ridge(y: number, h: number, color: string, to = 166) {
@@ -345,16 +392,45 @@ export function paintPlace({
     band(points, grad(y - h, to, color, edge), to, 0.92);
   }
   function peak(x: number, y: number, w: number, h: number, frozen: boolean) {
-    const points: Point[] = [
-      [x - w, y],
-      [x - w * 0.45, y - h * 0.46],
-      [x - w * 0.34, y - h * 0.44],
-      [x - w * 0.12, y - h * 0.87],
-      [x, y - h],
-      [x + w * 0.27, y - h * 0.57],
-      [x + w * 0.35, y - h * 0.61],
-      [x + w, y],
-    ];
+    const ridgeType = (seed + Math.round(x)) % 3;
+    const points: Point[] =
+      ridgeType === 1
+        ? [
+            [x - w, y],
+            [x - w * 0.55, y - h * 0.5],
+            [x - w * 0.28, y - h * 0.56],
+            [x - w * 0.11, y - h * 0.85],
+            [x - w * 0.02, y - h * 0.92],
+            [x, y - h],
+            [x + w * 0.23, y - h * 0.63],
+            [x + w * 0.4, y - h * 0.67],
+            [x + w * 0.56, y - h * 0.45],
+            [x + w, y],
+          ]
+        : ridgeType === 2
+          ? [
+              [x - w, y],
+              [x - w * 0.48, y - h * 0.35],
+              [x - w * 0.31, y - h * 0.64],
+              [x - w * 0.21, y - h * 0.6],
+              [x - w * 0.13, y - h * 0.88],
+              [x, y - h],
+              [x + w * 0.17, y - h * 0.79],
+              [x + w * 0.21, y - h * 0.65],
+              [x + w * 0.39, y - h * 0.47],
+              [x + w * 0.56, y - h * 0.52],
+              [x + w, y],
+            ]
+          : [
+              [x - w, y],
+              [x - w * 0.45, y - h * 0.46],
+              [x - w * 0.34, y - h * 0.44],
+              [x - w * 0.12, y - h * 0.87],
+              [x, y - h],
+              [x + w * 0.27, y - h * 0.57],
+              [x + w * 0.35, y - h * 0.61],
+              [x + w, y],
+            ];
     const rocky = frozen ? '#6a869c' : p.near;
     const line = band(points, grad(y - h, y, frozen ? snow : p.far, edge), y + 2, 1.2);
     c.save();
@@ -413,7 +489,11 @@ export function paintPlace({
       [x + tilt, y - h * 0.78],
     ];
     const width = h * (wide ? 0.55 : 0.32);
-    const color = wide ? (phase === 'dry' ? p.leaf : green) : p.leaf;
+    const bare = phase === 'winter' && !evergreen && !wide && biome !== 'mild' && biome !== 'arid';
+    ellipse(x + 2, y, h * 0.22, deep + '38', h * 0.028);
+    const leaves =
+      blossom && random() > 0.38 ? ['#456147', '#6a843d', '#98a656', '#b2bf6f', '#d3d995'] : p.leaf;
+    const color = wide ? (phase === 'dry' ? p.leaf : green) : leaves;
     shape(line, '', brown, h * 0.058);
     shape(
       line.map(([u, v]) => [u - h * 0.018, v]),
@@ -432,7 +512,15 @@ export function paintPlace({
       ];
       shape(branch, '', brown, h * 0.026);
       stroke(a - w * width * 0.24, b + h * 0.11, a + width * drift(0.46), b - h * 0.056, brown, h * 0.015);
-      foliage(a, b, width * (wide ? 0.49 : 0.58), color, wide ? 0.38 : 0.97);
+      if (bare) {
+        for (let j = -2; j <= 2; j++) {
+          const u = a + width * (w * 0.19 + j * 0.16),
+            v = b - h * between(0.045, 0.15);
+          stroke(a, b, u, v, brown, h * 0.009);
+          stroke(u, v, u + w * width * 0.12, v - h * 0.03, brown, h * 0.005);
+          if (snowy) ellipse(u, v, width * 0.12, '#f5f5f2af', width * 0.035);
+        }
+      } else foliage(a, b, width * (wide ? 0.49 : 0.56), color, wide ? 0.38 : 0.85);
     }
   }
   function fir(x: number, y: number, h: number, hue = deep) {
@@ -516,6 +604,31 @@ export function paintPlace({
     c.save();
     c.translate(x, y);
     c.scale(s, s);
+    ellipse(1, 0, 31, deep + '60', 2);
+    if (tropical && !sand && !eaves) {
+      // Raised timber walls, deep shade beneath a low hipped roof.
+      for (let u = -20; u <= 20; u += 10) stroke(u, 0, u, -23, deep, 1.6);
+      box(-21, -22, 42, 17, '#ae7953');
+      box(12, -22, 9, 17, '#765340');
+      for (let u = -19; u < 21; u += 2.5) stroke(u, -20, u, -5, '#66372666', 0.6);
+      for (const u of [-16, -4, 7]) box(u, -17, 6, 8, warm);
+      for (let i = 0; i < 3; i++) stroke(-23, -5 + i * 2, -10, -5 + i * 2, '#d3a776', 1);
+      shape(
+        [
+          [-28, -20],
+          [-8, -35],
+          [14, -35],
+          [28, -20],
+        ],
+        '#965535',
+        deep,
+        1.2,
+      );
+      for (let u = -24; u < 26; u += 2.5) stroke(u, -20, u * 0.45, -34, '#edbd88ab', 1.1);
+      stroke(-28, -20, 28, -20, deep, 1.8);
+      c.restore();
+      return;
+    }
     if (eaves || sand) {
       const tile = snowy ? snow : eaves ? '#384952' : '#b46d42';
       const post = eaves ? '#563c32' : '#a37354';
@@ -610,13 +723,19 @@ export function paintPlace({
     c.restore();
   }
   function water(y: number, hue = p.water) {
-    box(0, y, 600, 240 - y, grad(y, 230, edge, hue, '#c1d5c4'));
+    box(
+      0,
+      y,
+      600,
+      240 - y,
+      grad(y, 232, night ? '#9e98b4' : sunset ? '#ffd59c' : edge, hue, night ? '#466383' : hue),
+    );
     // Draw thin, horizontally displaced fragments of the actual shoreline.
     c.save();
     c.resetTransform();
-    for (let row = 0; row < 215; row += 2) {
+    for (let row = 0; row < Math.min((240 - y) * scale, ((y - 2) * scale) / 1.2); row += 2) {
       const depth = row / scale;
-      c.globalAlpha = 0.47 * (1 - depth / 125);
+      c.globalAlpha = 0.5 * (1 - depth / 114);
       c.drawImage(
         canvas,
         0,
@@ -630,10 +749,10 @@ export function paintPlace({
       );
     }
     c.restore();
-    for (let i = 0; i < 1050; i++) {
+    for (let i = 0; i < 680; i++) {
       const x = random() * 600,
         v = between(y, 230),
-        length = between(1, 19);
+        length = between(0.8, 5 + (v - y) * 0.19);
       stroke(
         x,
         v,
@@ -643,7 +762,7 @@ export function paintPlace({
         between(0.18, 1.22),
       );
     }
-    for (let i = 0; i < 124; i++) {
+    for (let i = 0; i < (rain ? 12 : 98); i++) {
       const x = sun + drift(33),
         v = between(y, 220);
       stroke(
@@ -698,31 +817,53 @@ export function paintPlace({
     }
     c.restore();
   }
-  function border(x: number, y: number, width: number, height: number, grass = true) {
-    const hue = grass ? soil : p.near;
-    const bottom = y + 3;
-    const points: Point[] = [];
-    for (let i = -6; i <= 6; i++) {
-      const f = i / 6;
-      points.push([x + width * f, y - height * (1 - f * f) + drift(2)]);
+  function snowCone(x: number, y: number) {
+    const h = 92;
+    const outline: Point[] = [
+      [x - 222, y],
+      [x - 127, y - 23],
+      [x - 77, y - 42],
+      [x - 16, y - h],
+      [x + 13, y - h],
+      [x + 68, y - 45],
+      [x + 127, y - 20],
+      [x + 213, y],
+    ];
+    band(outline, grad(y - h, y, '#6386a5', '#557a9d', '#b6c6ce'), y, 0.46);
+    if (phase !== 'summer' && phase !== 'wet') {
+      const cap = phase === 'winter' || phase === 'spring' ? 38 : 20;
+      shape(
+        jagged(
+          [
+            [x - 15, y - h],
+            [x + 12, y - h],
+            [x + 12 + cap, y - h + 0.86 * cap],
+            [x + 23, y - h + cap * 0.47],
+            [x + 23, y - h + cap],
+            [x + 6, y - h + cap * 0.39],
+            [x - 15, y - h + cap * 1.1],
+            [x - 10, y - h + cap * 0.58],
+            [x - 20, y - h + cap * 0.8],
+            [x - 22, y - h + cap * 0.48],
+            [x - 13 - cap, y - h + cap * 0.84],
+          ],
+          0.85,
+        ),
+        '#fffdfa',
+      );
     }
-    band(points, hue, bottom, 0.8);
-    if (grass) {
-      for (let i = 0; i < 166; i++) {
-        const f = drift(0.97),
-          u = x + width * f,
-          v = y - height * (1 - f * f) * random();
-        stroke(
-          u,
-          v,
-          u + drift(5),
-          v - between(1, 5),
-          pick([deep + '63', soil, '#fff6ce8f']),
-          between(0.3, 1.5),
-        );
-      }
+    for (let i = 0; i < 65; i++) {
+      const j = drift(1),
+        u = x + j * 57;
+      stroke(
+        u,
+        y - 82 + Math.abs(j) * 42,
+        u + j * 56,
+        y - 24,
+        random() < 0.5 ? '#f9ecdc59' : '#21486f42',
+        between(0.5, 2),
+      );
     }
-    stroke(x - width, y + 3, x + width, y + 3, deep, 1);
   }
   function beacon(x: number, y: number) {
     const h = between(53, 77),
@@ -780,176 +921,6 @@ export function paintPlace({
     stroke(x, y - h - 23, x, y - h - 18, ink, 1.1);
     if (night || sunset) glow(x, y - h - 7, 23, '#ffdc7ba4');
   }
-  function shore() {
-    if (scene === 'coast') {
-      band(
-        [
-          [0, 107],
-          [125, 113],
-          [174, 134],
-          [204, 138],
-          [234, 147],
-        ],
-        p.near,
-        150,
-        1,
-      );
-      water(149);
-      band(
-        [
-          [anchor - 102, 182],
-          [anchor - 75, 157],
-          [anchor - 42, 141],
-          [anchor + 9, 138],
-          [anchor + 104, 126],
-          [600, 106],
-        ],
-        grad(114, 182, p.near, deep),
-        185,
-        1.25,
-      );
-      band(
-        [
-          [anchor - 78, 160],
-          [anchor - 53, 142],
-          [anchor - 16, 137],
-          [anchor + 47, 128],
-          [549, 122],
-          [600, 104],
-        ],
-        soil,
-        153,
-        1.25,
-      );
-      beacon(anchor, 137);
-      house(anchor + 32, 138, 0.8);
-      for (let i = 0; i < 50; i++) {
-        const x = between(anchor - 80, 575),
-          y = 180 + drift(6);
-        ellipse(x, y, between(4, 16), pick([deep, p.near, '#544a44']), between(3, 7));
-        stroke(x - 8, y + 4, x + 4, y + 5, snow + 'e3', 1.4);
-      }
-      sail(between(151, 242), 177, 0.84);
-    } else if (scene === 'island') {
-      peak(anchor, 150, between(102, 177), between(47, 84), false);
-      border(anchor, 149, 154, 13);
-      water(151, '#2badab');
-      sail(between(250, 369), 176, 0.72);
-      const beach: Point[] = [
-        [0, 152],
-        [164, 177],
-        [242, 193],
-        [305, 212],
-        [440, 218],
-        [600, 207],
-      ];
-      band(beach, '#fff4da', 240, 0.72);
-      band(
-        beach.map(([x, y]) => [x, y + 5]),
-        '#efd198',
-        240,
-        0.65,
-      );
-      for (let i = 0; i < 3; i++) palm(84 + i * 36, 190 + drift(6), between(76, 122));
-      for (let i = 0; i < 9; i++) foliage(100 + drift(84), 189, between(7, 17), green);
-    } else {
-      water(149);
-      border(anchor + 46, 171, 147, 22);
-      for (let i = 0; i < 13; i++) {
-        const x = anchor + 42 + drift(86),
-          h = between(19, 64);
-        if (evergreen) tree(x, 157, h);
-        else fir(x, 157, h);
-      }
-      house(anchor, 159, between(0.88, 1.16));
-      for (let i = 0; i < 5; i++) tree(anchor + 69 + drift(38), 164, between(25, 52));
-      const x = anchor - 64;
-      for (let i = 0; i < 5; i++) stroke(x - i * 13, 170 + i * 4, x - i * 13, 181 + i * 4, deep, 2.2);
-      shape(
-        [
-          [x - 55, 189],
-          [x - 32, 189],
-          [x + 26, 168],
-          [x + 8, 167],
-        ],
-        '#b08a57',
-        deep,
-      );
-      for (let i = 0; i < 8; i++)
-        stroke(x - 52 + i * 8, 188 - i * 2.7, x - 37 + i * 8, 188 - i * 2.7, '#fdd983', 1);
-      border(38, 167, 127, 12);
-      for (let i = 0; i < 6; i++) {
-        const x = between(38, 135),
-          h = between(28, 64);
-        if (evergreen) tree(x, 161, h);
-        else fir(x, 161, h);
-      }
-      sail(between(185, 260), 178, 0.75);
-    }
-  }
-  function ice() {
-    for (let i = 0; i < 3; i++) peak(109 + i * 142, 146, 132, between(52, 86), true);
-    water(146, '#467995');
-    for (let i = 0; i < 9; i++) {
-      const x = between(55, 557),
-        y = between(152, 206),
-        w = between(23, 74);
-      shape(
-        jagged(
-          [
-            [x - w, y],
-            [x - w * 0.55, y - 3],
-            [x + w * 0.25, y - 7],
-            [x + w, y],
-          ],
-          1.23,
-        ),
-        '#eef9f5',
-        p.near,
-      );
-      stroke(x - w, y, x + w, y, '#e5faed', 1.2);
-      stroke(x - w, y + 2, x + w, y + 2, '#638fabc1', 2.1);
-    }
-    const x = anchor;
-    shape(
-      jagged(
-        [
-          [x - 99, 168],
-          [x - 59, 122],
-          [x - 42, 129],
-          [x + 3, 74],
-          [x + 24, 94],
-          [x + 60, 98],
-          [x + 78, 154],
-          [x + 95, 169],
-        ],
-        1.2,
-      ),
-      '#ffffff',
-      '#95b2c7',
-    );
-    shape(
-      jagged(
-        [
-          [x - 99, 168],
-          [x - 51, 126],
-          [x - 45, 142],
-          [x + 8, 82],
-          [x + 34, 105],
-          [x + 50, 104],
-          [x + 78, 164],
-          [x + 46, 169],
-        ],
-        1.3,
-      ),
-      grad(110, 164, '#739ac0', '#bfe9e8'),
-    );
-    for (let i = 0; i < 25; i++) {
-      const dx = drift(47);
-      stroke(x + dx, 123 + drift(15), x + dx - 21, 168, '#fffdeb93', between(0.4, 3));
-    }
-    stroke(x - 104, 169, x + 91, 169, snow, 1.3);
-  }
   function pavilion(x: number, y: number) {
     c.save();
     c.translate(x, y);
@@ -983,495 +954,176 @@ export function paintPlace({
     }
     c.restore();
   }
-  function lattice(x: number, y: number) {
-    const hue = tokyo ? '#ca482f' : '#584943';
-    for (let j = 0; j < 13; j++) {
-      const u = y - 8 * j;
-      const w = 1 + 0.15 * (13 - j) ** 2,
-        t = 1 + 0.15 * (12 - j) ** 2;
-      for (const side of [-1, 1]) {
-        stroke(x + w * side, u, x + t * side, u - 8, hue, 2.3);
-        stroke(x + w * side, u, x + t * side * 0.42, u - 8, hue, 1.2);
-        stroke(x + w * side * 0.55, u, x + t * side, u - 8, hue, 0.94);
-      }
-      if (j === 3 || j === 5 || j === 9) {
-        box(x - w - 4, u - 2, w * 2 + 8, 4, hue);
-        stroke(x - w - 4, u, x + w + 4, u, night ? '#f7c079' : '#fff3db', 1.3);
-      }
-    }
-    stroke(x, y - 105, x, y - 123, hue, 2);
-    ellipse(x, y - 123, 1.4, '#ff4d49');
-  }
-  function sails(x: number) {
-    for (let j = 0; j < 5; j++) {
-      const h = 43 - Math.abs(j - 2) * 9,
-        u = x - 52 + j * 24;
-      c.fillStyle = snow;
-      c.strokeStyle = p.near;
-      c.lineWidth = 1;
-      c.beginPath();
-      c.moveTo(u, 145);
-      c.quadraticCurveTo(u + 4, 145 - h * 0.62, u - 18, 145 - h);
-      c.quadraticCurveTo(u + 19, 146 - h, u + 31, 145);
-      c.closePath();
-      c.fill();
-      c.stroke();
-      shape(
-        [
-          [u, 145],
-          [u + 3, 145 - h * 0.42],
-          [u + 16, 145],
-        ],
-        p.far,
-      );
-    }
-    box(x - 59, 145, 151, 5, deep);
-  }
-  function town() {
-    const skyline = scene === 'city';
-    if (skyline) {
-      const tower = anchor - 47;
-      for (let layer = 0; layer < 2; layer++) {
-        for (let x = 0; x < 600;) {
-          const w = between(7, 23),
-            h = between(12, 54) * (1.65 - Math.min(1, Math.abs(x - tower) / 127)) * (layer === 1 ? 0.7 : 1);
-          const hue = layer ? pick([p.near, '#756463', '#8b7c72', deep]) : p.far;
-          box(x, 150 - h, w, h, hue);
-          box(x, 150 - h, w * 0.24, h, edge + '72');
-          box(x + w * 0.28, 148 - h, w * 0.5, 2, hue);
-          for (let i = 154 - h; i < 147; i += 5)
-            for (let j = x + 1; j < x + w - 1; j += 4)
-              box(j, i, 1.8, 2, random() < 0.48 ? (night ? '#ffd880' : '#fff8d693') : deep + 'ab');
-          x += w + drift(3);
-        }
-      }
-      if (tokyo || country === 'FR') lattice(tower, 148);
-      else if (pacific) sails(tower);
-      else if (eaves) pavilion(tower, 148);
-      else if (sand) {
-        for (let i = 0; i < 6; i++)
-          box(tower - 14 + 2 * i, 113 - i * 13, 29 - 4 * i, 34, i % 2 ? p.near : p.far);
-        stroke(tower, 45, tower, 23, deep, 1.2);
-      } else {
-        const spire = between(52, 82);
-        shape(
-          [
-            [tower - 9, 144],
-            [tower, spire],
-            [tower + 9, 144],
-          ],
-          '#445364',
-          deep,
-        );
-        stroke(tower, spire - 30, tower, spire, deep, 1.8);
-        ellipse(tower, spire + 6, 10, deep, 5);
-        box(tower - 10, spire + 3, 20, 3, '#f6b066');
-      }
-      water(150);
-      const pier = between(164, 236),
-        high = between(80, 104);
-      for (const x of [pier, pier + 220]) {
-        box(x - 3, high, 6, 177 - high, deep);
-        box(x - 2, high, 1.5, 176 - high, '#dfac7a');
-        for (const dir of [-1, 1]) {
-          let last = high;
-          for (let i = 1; i < 24; i++) {
-            const u = x + dir * i * 5,
-              v = 159 - (159 - high) * (1 - i / 23) ** 2;
-            stroke(u - dir * 5, last, u, v, deep, 1.38);
-            stroke(u, v, u, 160, deep, 0.6);
-            last = v;
-          }
-        }
-      }
-      stroke(0, 160, 600, 160, deep, 5);
-      stroke(0, 159, 600, 159, '#f6bb77', 0.88);
-      sail(239 + drift(72), 192, 0.74);
-    } else {
-      // Small river winding through a low valley under a stone viaduct.
-      band(
-        [
-          [0, 102],
-          [159, 123],
-          [299, 142],
-          [471, 103],
-          [600, 83],
-        ],
-        soil,
-        241,
-        0.94,
-      );
-      shape(
-        jagged(
-          [
-            [261, 142],
-            [380, 168],
-            [335, 180],
-            [286, 191],
-            [486, 230],
-            [310, 240],
-            [174, 191],
-            [327, 169],
-          ],
-          1.22,
-        ),
-        grad(140, 219, edge, p.water, '#dbcd99'),
-        p.near,
-      );
-      for (let i = 0; i < 80; i++) {
-        const u = between(258, 314),
-          y = between(184, 195);
-        stroke(u - 20, y, u + 2, y, '#fffbdaa1', 0.92);
-      }
-      for (let i = 0; i < 27; i++) tree(85 + i * 17, 139 + drift(4), between(8, 34));
-      const start = between(120, 171),
-        width = between(63, 86);
-      for (let i = 0; i < 5; i++) {
-        const x = start + width * i;
-        const arch: Point[] = [
-          [x, 127],
-          [x + width, 127],
-          [x + width, 166],
-        ];
-        for (let k = 0; k <= 25; k++) {
-          const a = (Math.PI * k) / 25;
-          arch.push([x + width * 0.5 + Math.cos(a) * (width * 0.5 - 5), 165 - Math.sin(a) * 28]);
-        }
-        arch.push([x, 166]);
-        shape(arch, '#ae8b6f', deep, 1);
-        for (let j = 4; j < arch.length - 2; j++) {
-          const [u, v] = arch[j];
-          stroke(u, v - 1, u + (u - x - width * 0.5) * 0.16, v - 5, edge + '9b', 1.6);
-        }
-        stroke(x + 5, 143, x + 5, 166, deep + '95', 7);
-        stroke(x, 127, x + width, 127, deep, 2.8);
-      }
-      for (let i = 0; i < 7; i++) tree(409 + i * 21, 182, between(32, 63));
-    }
-  }
-  function inland() {
-    const field = scene === 'fields',
-      desert = scene === 'desert';
-    const gold = desert ? '#ffd483' : snowy ? snow : phase === 'wet' ? '#b8bf62' : '#f3c15c';
-    if (desert) {
-      for (let i = 0; i < 5; i++) {
-        const x = between(37, 486),
-          h = between(20, 52);
-        band(
-          [
-            [x - 33, 151],
-            [x - 10, 151 - h * 0.59],
-            [x, 151 - h],
-            [x + 30, 151 - h],
-            [x + 33, 151 - h * 0.65],
-            [x + 77, 151],
-          ],
-          '#b57857',
-          156,
-          0.78,
-          '#ffd197',
-          '#765561',
-        );
-      }
-    }
-    for (let i = 0; i < 4; i++) {
-      const y = 136 + i * 22,
-        flip = i % 2;
-      const hue = desert
-        ? ['#f3ba62', '#d5834a', '#f6bc71', '#d18b57'][i]
-        : [gold, soil, snowy ? '#bed5dc' : p.near, soil][i];
-      const wave = drift(15);
-      const line = band(
-        [
-          [0, y - 9],
-          [135, y + wave],
-          [259, y + flip * 12],
-          [420, y - wave],
-          [600, y - 7],
-        ],
-        hue,
-        240,
-        field ? 0.22 : 0.47,
-        gold,
-        deep,
-      );
-      if (field) {
-        for (const [x, v] of line) {
-          if (random() < 0.35)
-            stroke(
-              x,
-              v,
-              x + (x - 310) * 0.4,
-              v + 43,
-              pick([deep + '55', gold + '95', snow + '57']),
-              between(0.63, 2.3),
-            );
-        }
-      }
-    }
-    if (scene === 'savanna') {
-      tree(anchor, 175, between(77, 105), true);
-      for (let i = 0; i < 7; i++) tree(between(71, 304), 152 + drift(5), between(11, 28), true);
-      // A pair of giraffes silhouetted in the grass.
-      if (['KE', 'TZ', 'UG', 'RW', 'BW', 'NA', 'ZA', 'ZW', 'ZM', 'NE', 'SS'].includes(country))
-        for (let i = 0; i < 2; i++) {
-          c.save();
-          c.translate(203 + drift(12) + i * 46, 181);
-          c.scale(i ? 0.74 : 1, i ? 0.74 : 1);
-          ellipse(0, -21, 10, deep, 5, -0.21);
-          stroke(6, -22, 15, -48, deep, 4);
-          ellipse(18, -48, 5.5, deep, 2.4, 0.42);
-          for (let j = 0; j < 2; j++) {
-            stroke(13 + j * 4, -48, 12 + j * 5, -53, deep, 1.6);
-            stroke(-8 + j * 3, -20, -12 + j * 8, 0, deep, 1.7);
-            stroke(5 + j * 2, -20, 4 + j * 5, 0, deep, 1.8);
-          }
-          stroke(-9, -21, -16, -10, deep, 1.3);
-          c.restore();
-        }
-    } else if (desert) {
-      ellipse(anchor, 174, 109, '#68a29a', 6);
-      for (let i = 0; i < 9; i++) {
-        const x = anchor + drift(51),
-          h = between(12, 29),
-          w = between(17, 32);
-        box(x, 165 - h, w, h, '#955a3b');
-        box(x + 6, 165 - h, w - 6, h, '#ecb47b');
-        stroke(x, 165 - h, x + w, 165 - h, '#ffe9b3', 2);
-        box(x + 7, 158 - h * 0.54, 4, 6, deep);
-      }
-      for (let i = 0; i < 4; i++) palm(anchor - 46 + drift(31), 171, between(34, 86));
-      palm(121, 192, between(97, 134));
-    } else if (field || scene === 'village') {
-      for (let i = 0; i < 22; i++) tree(67 + i * 21, 157 + drift(3), between(21, 46));
-      const center = field ? anchor : between(242, 343);
-      for (let i = 0; i < (field ? 4 : 25); i++) {
-        const x = center + drift(field ? 84 : 180),
-          y = 145 + i * 0.92;
-        house(x, y, between(0.41, 0.92));
-      }
-      if (eaves) {
-        if (field) {
-          for (let i = 0; i < 6; i++) {
-            const y = 176 + 7 * i;
-            const row = jagged(
-              [
-                [0, y + 9],
-                [182, y - 4],
-                [392, y],
-                [600, y - 9],
-              ],
-              0.3,
-            );
-            shape(row, '', p.dark, 1.6);
-            shape(
-              row.map(([x, v]) => [x, v + 2.4]),
-              '',
-              snowy ? snow : p.haze + 'bc',
-              3.5,
-            );
-          }
-        } else pavilion(center, 158);
-      } else if (field) {
-        shape(
-          [
-            [center - 18, 156],
-            [center - 10, 95],
-            [center + 10, 95],
-            [center + 18, 156],
-          ],
-          '#fbe7c8',
-          deep,
-        );
-        shape(
-          [
-            [center - 14, 95],
-            [center, 77],
-            [center + 14, 95],
-          ],
-          '#963f27',
-          deep,
-        );
-        box(center - 2, 144, 5, 12, deep);
-        c.save();
-        c.translate(center, 100);
-        c.rotate(drift(0.6) + 0.61);
-        for (let i = 0; i < 4; i++) {
-          c.rotate(Math.PI / 2);
-          box(14, -7, 37, 7, '#fff2d2');
-          for (let j = 14; j <= 51; j += 4) stroke(j, -7, j, 0, deep, 0.72);
-          stroke(14, -7, 51, -7, deep);
-          stroke(0, 0, 51, 0, deep, 2.45);
-        }
-        ellipse(0, 0, 4.2, deep);
-        c.restore();
-      } else {
-        const x = center + 7,
-          y = between(75, 94);
-        box(x, y, 23, 161 - y, '#fbe8be');
-        box(x + 18, y, 5, 161 - y, '#bd8053');
-        shape(
-          [
-            [x - 3, y],
-            [x + 11, y - between(23, 42)],
-            [x + 25, y],
-          ],
-          pick(['#983722', '#525468', '#40857a']),
-          deep,
-          1,
-        );
-        ellipse(x + 10, y + 13, 7, '#fffbe3');
-        stroke(x + 10, y + 13, x + 9, y + 8, ink, 1.4);
-        stroke(x + 10, y + 13, x + 14, y + 15, ink, 1.3);
-        house(x + 18, 166, 1);
-      }
-      for (let i = 0; i < 8; i++) foliage(between(124, 507), 173 + drift(5), between(6, 13));
-    } else {
-      shape(
-        jagged(
-          [
-            [245, 145],
-            [326, 168],
-            [248, 185],
-            [344, 226],
-            [426, 235],
-            [285, 183],
-            [350, 166],
-          ],
-          1,
-        ),
-        '#eacda0',
-      );
-      if (scene === 'forest') {
-        for (let i = 0; i < 27; i++) {
-          const x = 45 + i * 20,
-            h = between(33, 99);
-          if (evergreen || i % 4 === 0) tree(x, 151, h * 0.76);
-          else fir(x, 152, h, p.near);
-        }
-        for (let i = 0; i < 11; i++) {
-          const x = i < 5 ? between(35, 206) : between(383, 561);
-          const h = between(86, 149),
-            shift = drift(17);
-          shape(
-            [
-              [x - 5, 186],
-              [x + shift, 183 - h],
-              [x + 6, 186],
-            ],
-            deep,
-          );
-          for (let j = 0; j < 5; j++) {
-            const u = x + shift + drift(37),
-              v = 180 - h + drift(19);
-            stroke(x + shift * 0.52, 171 - h * 0.51, u, v, deep, between(1.6, 4));
-            foliage(u, v, between(12, 27), evergreen ? green : p.leaf);
-          }
-          foliage(x, 181, between(7, 18), snowy ? p.leaf : green);
-        }
-        for (let i = 0; i < 7; i++) {
-          const x = sun + drift(53);
-          if (!night)
-            shape(
-              [
-                [x, 29],
-                [x + 14, 29],
-                [x + 100, 200],
-                [x + 69, 200],
-              ],
-              grad(29, 200, '#fff9d200', '#fff8c259', '#fff7ba00'),
-            );
-        }
-        for (let i = 0; i < 130; i++) {
-          const x = between(94, 505),
-            y = between(78, 195);
-          if (night) glow(x, y, 6, '#fdff819c');
-          ellipse(x, y, between(0.3, 1), night ? '#fff4a1' : '#fffada96');
-        }
-        return;
-      }
-      for (let i = 0; i < 25; i++) {
-        if (evergreen) tree(36 + i * 21, 157, between(10, 34));
-        else fir(36 + i * 21, 157, between(10, 34), p.near);
-      }
-      house(anchor - 48, 159, 1.13);
-      for (let i = 0; i < 11; i++) {
-        const x = anchor + drift(26) + 34;
-        if (evergreen) tree(x, 172, between(38, 87));
-        else fir(x, 172, between(48, 115));
-      }
-      for (let i = 0; i < 7; i++) {
-        if (evergreen) tree(60 + drift(65), 185, between(39, 82));
-        else fir(60 + drift(65), 185, between(48, 135));
-      }
-    }
-  }
   function closeup() {
-    const sparse = scene === 'desert' || scene === 'savanna' || scene === 'polar' || scene === 'island';
-    if (!sparse && scene !== 'city') {
-      if (scene === 'coast' && !evergreen) {
-        border(29, 205, 119, 21);
-        for (let i = 0; i < 3; i++) fir(65 + i * 18, 194, between(52, 102));
-      } else if (scene === 'mountain' && !evergreen) fir(137, 195, between(122, 164));
-      else if (tropical) palm(88, 204, between(76, 104));
-      else tree(between(90, 135), 191, between(66, 109));
-    }
-    if (scene !== 'polar') {
+    // Reed banks and grasses stay below the waterline. No meadow in the ice,
+    // no trees sprouting from open sea, no blossom in the winter foreground.
+    if (!['polar', 'city', 'desert'].includes(scene)) {
       for (let j = 0; j < 2; j++) {
-        const x = j ? 555 : 38;
-        const spread = between(111, 204);
-        border(x, 236, spread, between(43, 61), false);
-        const flowers =
-          phase === 'spring' ? ['#ffbfc3', '#fffbe3', '#ec7893'] : ['#fffbd4', '#faaf37', '#e56740'];
-        for (let i = 0; i < 600; i++) {
+        const x = j ? 564 : 36;
+        const spread = between(109, 169),
+          crest = between(185, 217);
+        const bank: Point[] = [];
+        for (let i = -10; i <= 10; i++)
+          bank.push([x + i * 0.1 * spread, crest + Math.pow(i / 10, 2) * (240 - crest)]);
+        band(bank, grad(crest, 240, soil, deep), 245, 0.68, soil, deep);
+        for (let i = 0; i < 360; i++) {
           const m = drift(1),
             u = x + m * spread,
-            v = between(182 + m * m * 48, 232);
+            v = between(crest + m * m * (240 - crest), 238);
           const dx = drift(6),
-            dy = between(1, 13);
-          const hue = pick([deep, soil, p.near, snowy ? snow : '#c4a850']);
-          stroke(u, v, u + dx, v - dy, hue, between(0.56, 2));
-          if (i % 9 === 0) ellipse(u + dx, v - dy, between(0.57, 2), snowy ? snow : pick(flowers));
+            dy = between(2, 18);
+          const hue = pick([deep, soil, p.near, snowy ? snow : '#ba9e52']);
+          stroke(u, v, u + dx, v - dy, hue, between(0.41, 1.6));
+          if (i % 12 === 0 && !snowy && phase !== 'winter' && phase !== 'dry')
+            ellipse(
+              u + dx,
+              v - dy,
+              between(0.63, 2.13),
+              phase === 'spring' ? pick(['#ffccdb', '#fff4ce', '#ef7c64']) : '#ffed9d',
+            );
         }
       }
     }
-    if (snowy || phase === 'wet') {
-      for (let i = 0; i < 365; i++) {
+    if (snowy || rain) {
+      for (let i = 0; i < (rain ? 210 : 158); i++) {
         const x = random() * 600,
-          y = random() * 225;
-        if (snowy) ellipse(x, y, between(0.25, 1.4), '#fffefec6');
-        else stroke(x, y, x - 2, y + 8, '#ddffff65', 0.6);
+          y = random() * 230;
+        if (snowy) ellipse(x, y, between(0.22, 1.16), '#fffefed0');
+        else stroke(x, y, x - 2, y + 7, '#ddffff74', 0.56);
       }
     }
   }
+
+  const b: Brush = {
+    c,
+    p,
+    month,
+    scene,
+    phase,
+    light,
+    seed,
+    country,
+    region,
+    biome,
+    relief,
+    layout,
+    anchor,
+    sun,
+    night,
+    sunset,
+    dawn,
+    snowy,
+    evergreen,
+    tropical,
+    eaves,
+    north,
+
+    sand,
+
+    edge,
+    soil,
+    deep,
+    snow,
+    warm,
+    ink,
+    green,
+    layer,
+    random,
+    between,
+    drift,
+    pick,
+    grad,
+    ellipse,
+    box,
+    stroke,
+    shape,
+    jagged,
+    glow,
+    band,
+    ridge,
+    peak,
+    foliage,
+    tree,
+    fir,
+    palm,
+    house,
+    water,
+    sail,
+    snowCone,
+    pavilion,
+  };
   wash();
   layer(2);
-  ridge(103, between(8, 26), p.far);
-  if (scene === 'mountain' || scene === 'lake') {
-    peak(anchor + 38, 150, 165, between(60, 93), snowy || (scene === 'mountain' && !evergreen));
-    peak(anchor - 91, 147, 153, between(71, 111), !evergreen);
+  const waterScene = ['coast', 'island', 'polar', 'lake'].includes(scene);
+  const dunes = country === 'JP' && region === '31' && scene === 'desert';
+  if (!waterScene && !dunes) {
+    const flat = relief === 'flat' && scene !== 'mountain';
+    ridge(flat ? 131 : 112, flat ? 5 : between(8, 21), p.far);
+    if (scene === 'mountain') {
+      const japan = country === 'JP';
+      const alpine = relief === 'alpine' || biome === 'boreal';
+      const frost =
+        snowy || (alpine && !tropical && biome !== 'arid' && (!japan || month <= 5 || month >= 10));
+      if (japan && region === '19') snowCone(327, 146);
+      else if (japan && ['03', '43', '44'].includes(region)) {
+        const base = region === '43' ? 94 : 61;
+        band(
+          [
+            [0, 146],
+            [157, 117],
+            [260, base + 17],
+            [293, base],
+            [341, base + 3],
+            [368, base + 24],
+            [410, base + 16],
+            [530, 125],
+            [600, 143],
+          ],
+          grad(base, 143, snowy ? snow : p.far, p.near, edge),
+          160,
+          1.27,
+        );
+        if (region === '43')
+          for (let i = 0; i < 70; i++)
+            ellipse(307 + drift(13) - i * 0.24, base - i * 0.44, between(3, 16), '#fffdf421', between(2, 10));
+      } else if (
+        (japan && ['16', '20', '21'].includes(region)) ||
+        ['NP', 'BT', 'CH', 'AT', 'KG'].includes(country)
+      ) {
+        for (let i = 0; i < 5; i++)
+          peak(74 + i * 115 + drift(34), 151, between(97, 135), between(69, 101), frost);
+        peak(anchor - 58, 152, 191, 104, frost);
+      } else {
+        peak(anchor + 94, 150, 173, between(52, 96), frost);
+        peak(anchor - 51, 149, 158 + layout * 10, between(79, 111), frost);
+        if (layout === 2) peak(166, 151, 143, 76, frost);
+      }
+    }
+    ridge(flat ? 144 : 138, flat ? 4 : between(11, 20), p.near);
   }
-  ridge(133, between(13, 25), p.near);
   layer(3);
-  switch (scene) {
-    case 'polar':
-      ice();
-      break;
-    case 'coast':
-    case 'island':
-    case 'lake':
-      shore();
-      break;
-    case 'river':
-    case 'city':
-      town();
-      break;
-    default:
-      inland();
-  }
+  if (waterScene) paintShore(b, beacon);
+  else if (scene === 'city' || scene === 'river') paintTown(b);
+  else paintInland(b);
   layer(5);
   closeup();
 
+  // Carry the sky colour into the landscape, including high treetops.
+  const blueShadow = phase === 'winter' ? 0.36 : 0.3;
+  if (night) {
+    c.save();
+    c.globalCompositeOperation = 'multiply';
+    box(0, 0, 600, 240, grad(10, 126, '#3b528300', '#46578069', '#5b64812d'));
+    c.restore();
+  } else if (dawn || sunset) {
+    box(
+      0,
+      84,
+      600,
+      156,
+      grad(84, 222, sunset ? '#f286521b' : '#fff4da23', sunset ? '#87506645' : '#8cacbc32'),
+    );
+  }
   // Fine paper tooth, pooled pigment, dusk glaze and a dry-brush margin.
   layer(6);
   const pixels = c.getImageData(0, 0, canvas.width, canvas.height);
@@ -1498,13 +1150,13 @@ export function paintPlace({
       const red = rgba[pos],
         g = rgba[pos + 1],
         blue = rgba[pos + 2];
-      const grainValue = drift(12) + drift(7) + grain;
+      const grainValue = drift(9) + drift(5) + grain + 2.5 * Math.sin(x * 0.94 + Math.sin(y * 0.6));
       const glaze = night
-        ? Math.min(1, Math.max(0, (y - 83) / 52)) * (red === 255 && g >= 190 && blue < 120 ? 0.13 : 1)
+        ? Math.min(1, Math.max(0, (y - 37) / 76)) * (red > 225 && g >= 155 && blue < 142 ? 0.09 : 1)
         : 0;
-      rgba[pos] = red * (1 - glaze * 0.62) + (sunset ? 9 : 0) + grainValue;
-      rgba[pos + 1] = g * (1 - glaze * 0.52) + grainValue;
-      rgba[pos + 2] = blue * (1 - glaze * 0.35) + (night ? 22 * glaze : sunset ? -8 : 0) + grainValue;
+      rgba[pos] = red * (1 - glaze * 0.54) + (sunset ? 9 : 0) + grainValue;
+      rgba[pos + 1] = g * (1 - glaze * 0.41) + grainValue;
+      rgba[pos + 2] = blue * (1 - glaze * blueShadow) + (night ? 22 * glaze : sunset ? -8 : 0) + grainValue;
     }
   }
   c.putImageData(pixels, 0, 0);

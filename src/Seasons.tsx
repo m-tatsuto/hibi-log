@@ -65,7 +65,7 @@ const palettes = {
 };
 
 // Each plate uses the same drawing, with different washes on the paper.
-function paint(season: Season) {
+export function paintSeason(season: Season) {
   const canvas = document.createElement('canvas');
   canvas.width = width * scale;
   canvas.height = height * scale;
@@ -251,7 +251,12 @@ function paint(season: Season) {
     ],
     1.15,
   );
-  path([...peakLine, [600, 163], [0, 163]], gradient(46, 146, p.peak[2], p.peak[1], p.sky[1]), 0.77, p.peak[0]);
+  path(
+    [...peakLine, [600, 163], [0, 163]],
+    gradient(46, 146, p.peak[2], p.peak[1], p.sky[1]),
+    0.77,
+    p.peak[0],
+  );
   c.save();
   c.clip();
   for (const [x, y] of peakLine) {
@@ -904,19 +909,78 @@ function paint(season: Season) {
       dot(x, y, rand() ** 2 * 1.56 + 0.21, '#fffefbce');
     }
   }
-  for (const [x, y, w] of [
-    [261, 61, 6],
-    [276, 49, 7.3],
-    [291, 54, 4.8],
-    [162, 46, 4],
-    [153, 53, 3.4],
-  ]) {
+  // The lake stays in the same place. Only the little signs of the season
+  // move: petals in the shallows, an egret, fallen leaves or a cold breeze.
+  if (sunny) {
+    const x = 186,
+      y = 181;
+    ink(x - 4, y, x - 4, y - 14, '#474d45', 1.12);
+    ink(x + 1, y, x + 2, y - 14, '#474d45', 1.19);
+    dot(x - 1, y - 14, 8.1, '#fffefa', 3.5, -0.21);
+    dot(x - 2, y - 13, 6, '#c0d0cb', 1.8, -0.21);
+    path(
+      [
+        [x + 4, y - 14],
+        [x + 8, y - 20],
+        [x + 5, y - 26],
+        [x + 9, y - 31],
+      ],
+      '',
+      2.3,
+      '#fffefa',
+    );
+    dot(x + 9, y - 31, 2.7, '#fffefa', 1.9);
+    dot(x + 10, y - 31, 0.52, p.dark);
+    ink(x + 11, y - 31, x + 17, y - 30, '#d38d36', 1.1);
+    dot(x, y + 1, 13, '#edf7dca0', 0.89);
+  } else if (bloom || fall) {
+    for (let i = 0; i < 40; i++) {
+      const x = 93 + rand() * 139,
+        y = 183 + rand() * 18;
+      const leaf = fall ? pick(['#f1b22d', '#af4a24', '#fed467']) : pick(['#f9abaf', '#fff3ee', '#fffefd']);
+      dot(x, y, fall ? 2.8 : 1.8, leaf, fall ? 0.95 : 0.7, wiggle(0.32));
+      ink(x - 3, y + 1, x + 2, y + 1, p.peak[0] + '72', 0.46);
+    }
+  } else {
+    for (let i = 0; i < 26; i++) {
+      const x = 129 + rand() * 310,
+        y = 193 + rand() * 26;
+      ink(x, y, x + rand() * 35, y + wiggle(0.54), '#f7fbffb3', rand() * 1.46 + 0.42);
+    }
+  }
+  const flock = fall
+    ? [
+        [213, 64, 6],
+        [229, 58, 7],
+        [247, 51, 7],
+        [263, 57, 6],
+        [279, 63, 5],
+        [294, 69, 4],
+      ]
+    : snowy
+      ? [
+          [239, 59, 4.8],
+          [252, 54, 4.2],
+        ]
+      : bloom
+        ? [
+            [226, 75, 5],
+            [240, 68, 7],
+            [256, 66, 6],
+            [271, 59, 4],
+          ]
+        : [
+            [245, 65, 5],
+            [257, 59, 4.2],
+            [269, 61, 4],
+          ];
+  for (const [x, y, w] of flock) {
     c.beginPath();
-    c.moveTo(x - w, y - w * 0.4);
-    c.quadraticCurveTo(x - 1, y - w * 0.48, x, y + w * 0.31);
-    c.quadraticCurveTo(x + w * 0.29, y - w * 0.37, x + w, y - w * 0.55);
+    c.moveTo(x - w, y - w * 0.42);
+    c.quadraticCurveTo(x - 1, y - w * 0.42, x, y + w * 0.31);
+    c.quadraticCurveTo(x + 1, y - w * 0.38, x + w, y - w * 0.53);
     c.strokeStyle = lineColor;
-    c.lineWidth = w * 0.18;
+    c.lineWidth = w * 0.19;
     c.stroke();
   }
   // Watercolour grain and a ragged, feathered margin. The canvas itself stays transparent.
@@ -953,12 +1017,18 @@ export function Seasons({ season, className }: { season: Season; className?: str
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    if (!plate.has(season)) plate.set(season, paint(season));
+    if (!plate.has(season)) plate.set(season, paintSeason(season));
     const ctx = el.getContext('2d')!;
     ctx.clearRect(0, 0, el.width, el.height);
     ctx.drawImage(plate.get(season)!, 0, 0);
   }, [season]);
   return (
-    <canvas ref={ref} width={width * scale} height={height * scale} className={className} aria-hidden="true" />
+    <canvas
+      ref={ref}
+      width={width * scale}
+      height={height * scale}
+      className={className}
+      aria-hidden="true"
+    />
   );
 }

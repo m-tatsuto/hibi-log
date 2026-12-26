@@ -1,0 +1,46 @@
+<header>
+  <div class="eyebrow"><span aria-hidden="true">山</span> 日々ログ</div>
+  <h1>風景の見本帳</h1>
+  <p>同じ場所の違う季節を、同じ季節の違う場所を。</p>
+</header>
+<main>
+  <nav aria-label="見本を選ぶ">
+    <button data-view="jp">日本</button>
+    <button data-view="world">世界</button>
+    <button data-view="study">季節と光</button>
+    <button data-view="fallback">いつもの湖</button>
+  </nav>
+  <div class="controls">
+    <label hidden
+      >風景
+      <select id="scene"></select
+    ></label>
+    <label hidden
+      >国・地域
+      <select id="country"></select
+    ></label>
+    <label
+      >月
+      <select id="month"></select
+    ></label>
+    <label
+      >光
+      <select id="light"></select
+    ></label>
+    <button id="change">別の構図</button>
+    <button id="compare" aria-pressed="false" hidden>変更前を見る</button>
+  </div>
+  <div class="index">
+    <span id="total" role="status"></span>
+    <div id="pager">
+      <button id="back" aria-label="前のページ">←</button> <span id="number"></span
+      ><button id="next" aria-label="次のページ">→</button>
+    </div>
+  </div>
+  <section id="plates" aria-label="挿絵一覧"></section>
+  <footer>地域と季節から描いたイメージです。実際の地形やその日の天気とは異なる場合があります。</footer>
+</main>
+<dialog aria-label="挿絵の拡大">
+  <form method="dialog"><button aria-label="閉じる">×</button></form>
+  <figure></figure>
+</dialog>
