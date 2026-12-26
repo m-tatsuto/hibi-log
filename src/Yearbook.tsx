@@ -157,7 +157,12 @@ export function Yearbook({
             <div>
               <small>{state.demo ? 'サンプル' : '日々ログ'}　年の本</small>
               <h2>{cover.entry?.title || '日々の記憶'}</h2>
-              <Artwork className="book-portrait" date={cover.date} place={cover.place} />
+              <Artwork
+                className="book-portrait"
+                date={cover.date}
+                picture={state.landscapes[cover.date]?.picture}
+                place={cover.place}
+              />
               <em>{year}</em>
               <button className="t-press" onClick={() => turn(1)}>
                 ページをめくる <ArrowRight size={17} />
@@ -191,7 +196,13 @@ export function Yearbook({
                           date && dateLabel(date)
                         )}
                       </div>
-                      <Artwork className="book-art" date={date} place={place} fallback={season} />
+                      <Artwork
+                        className="book-art"
+                        date={date}
+                        picture={state.landscapes[date]?.picture}
+                        place={place}
+                        fallback={season}
+                      />
                       {date ? (
                         <>
                           <h2>{entry?.title || work?.title || dateLabel(date)}</h2>
@@ -212,7 +223,14 @@ export function Yearbook({
         )}
         <section className="book-end" hidden={page !== 3}>
           <small>{year}年　あとがき</small>
-          {page === 3 && <Artwork className="book-art" date={end.date} place={end.place} />}
+          {page === 3 && (
+            <Artwork
+              className="book-art"
+              date={end.date}
+              picture={state.landscapes[end.date]?.picture}
+              place={end.place}
+            />
+          )}
           <h2>{end.entry?.title || end.work?.title || dateLabel(end.date)}</h2>
           {end.entry?.note && <p className="book-note">{end.entry.note}</p>}
           <button className="open-leaf" onClick={() => open(end.date)}>

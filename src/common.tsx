@@ -25,8 +25,10 @@ export type Draft = {
 export type RecordHead = Omit<Draft, 'details' | 'logs'> & { id: string; revision: number; demo: boolean };
 export type Entry = RecordHead & Draft;
 export type DayPage = { title: string; note: string; revision: number };
-export type Landscape = { place: Place | null; revision: number };
+export type Landscape = { picture?: string | null; place: Place | null; revision: number };
 export type State = {
+  artist: string;
+  artists: { id: string; name: string; available: boolean }[];
   landscapes: Record<string, Landscape>;
   demo: boolean;
   entries: RecordHead[];
